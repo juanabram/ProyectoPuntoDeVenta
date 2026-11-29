@@ -170,12 +170,25 @@ public class ServicioVentas {
         return venta;
     }
 
+    // Agrega un servicio rapido de papeleria (copias, impresiones, engargolado, enmicado) sin descontar stock fisico
+    public synchronized String agregarServicioRapido(String codigo, String descripcion, double precioUnitario, int cantidad) {
+        int cant = Math.max(1, cantidad);
+        for (ItemVenta item : carrito) {
+            if (item.getCodigo().equalsIgnoreCase(codigo)) {
+                item.setCantidad(item.getCantidad() + cant);
+                return "Servicio actualizado: " + descripcion + " (x" + item.getCantidad() + ")";
+            }
+        }
+        carrito.add(new ItemVenta(carrito.size() + 1, codigo, descripcion, precioUnitario, cant, 0.0));
+        return "Servicio agregado: " + descripcion + " (x" + cant + ")";
+    }
+
     // Arma el ticket en texto plano
     public String generarTextoTicket(Venta v) {
         StringBuilder sb = new StringBuilder();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
         sb.append("========================================\n");
-        sb.append("         TIENDA DE CONVENIENCIA         \n");
+        sb.append("               PAPELERÍA                \n");
         sb.append("          PUNTO DE VENTA UAT           \n");
         sb.append("        TAMPICO, TAMAULIPAS, MÉXICO     \n");
         sb.append("========================================\n");

@@ -25,8 +25,16 @@ public class ServicioProductos {
     }
 
     public void filtrar(String busqueda, String categoria) {
-        List<Producto> res = repo.buscarProductosPorCriterio(busqueda, categoria);
+        filtrar(busqueda, categoria, null);
+    }
+
+    public void filtrar(String busqueda, String categoria, String subcategoria) {
+        List<Producto> res = repo.buscarProductosPorCriterio(busqueda, categoria, subcategoria);
         listaProductos.setAll(res);
+    }
+
+    public List<String> obtenerSubcategorias(String categoria) {
+        return repo.obtenerSubcategorias(categoria);
     }
 
     public void registrarProducto(String codigo, String nombre, String categoria, String subcategoria,

@@ -1,9 +1,13 @@
 package application.Controlador;
 
+import java.io.File;
+import java.net.URL;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -32,6 +36,7 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.GridPane;
 
@@ -198,6 +203,7 @@ public class Controlador {
             "Licores y Cervezas", "Congelados", "Cuidado de Bebé", "Despensa General"
         ));
         vista.getCmbFiltroCategoria().getSelectionModel().selectFirst();
+        cargarSubcategoriasFiltro(vista.getCmbFiltroCategoria().getValue());
 
         // Pestaña 3: Filtros de Inventario
         vista.getCmbFiltroInventario().setItems(FXCollections.observableArrayList(
@@ -205,10 +211,10 @@ public class Controlador {
         ));
         vista.getCmbFiltroInventario().getSelectionModel().selectFirst();
 
-        // Pestaña 4: Motivos de Devolución
+        // Pestaña 4: Motivos de Devolución (Papelería)
         vista.getCmbMotivoDevolucion().setItems(FXCollections.observableArrayList(
-            "Producto caducado / mal estado", "Error de compra del cliente",
-            "Empaque roto / dañado", "Cobro incorrecto"
+            "Artículo defectuoso / tinta seca", "Tipo de rayado o medida incorrecta",
+            "Empaque roto / dañado", "Cambio de artículo", "Cobro incorrecto"
         ));
         vista.getCmbMotivoDevolucion().getSelectionModel().selectFirst();
 
@@ -262,6 +268,11 @@ public class Controlador {
 
     // Eventos de Ventas
     private void configurarEventosVentas() {
+        vista.getBtnSrvCopiaBN().setOnAction(e -> agregarServicioRapido("SRV-COP-BN", "Copia Blanco y Negro", 1.50));
+        vista.getBtnSrvImpresionColor().setOnAction(e -> agregarServicioRapido("SRV-IMP-COL", "Impresión a Color", 5.00));
+        vista.getBtnSrvEngargolado().setOnAction(e -> agregarServicioRapido("SRV-ENG", "Servicio de Engargolado", 35.00));
+        vista.getBtnSrvEnmicado().setOnAction(e -> agregarServicioRapido("SRV-ENM", "Servicio de Enmicado", 15.00));
+
         vista.getBtnAgregar().setOnAction(e -> {
             String codigo = vista.getTxtCodigoBarras().getText().trim();
             String cantStr = vista.getTxtCantidad().getText().trim();
@@ -416,6 +427,11 @@ public class Controlador {
 
     // Eventos de Productos
     private void configurarEventosProductos() {
+        // Actualizar vista previa lateral al seleccionar un producto
+        vista.getTblCatalogoProductos().getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
+            actualizarVistaPreviaProducto((Producto) newSel);
+        });
+
         // Doble clic en producto para llevarlo a la venta
         vista.getTblCatalogoProductos().setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) {
@@ -428,26 +444,24 @@ public class Controlador {
             }
         });
 
-        vista.getBtnFiltrarProductos().setOnAction(e -> {
-            String busqueda = vista.getTxtBuscarCatalogo().getText();
-            String cat = vista.getCmbFiltroCategoria().getValue();
-            servicioProductos.filtrar(busqueda, cat);
-            actualizarContadorCatalogo();
-            vista.getLblMensajeEstado().setText("Filtro aplicado: " + servicioProductos.getListaProductos().size() + " productos encontrados.");
+        vista.getBtnFiltrarProductos().setOnAction(e -> aplicarFiltroCatalogo(true));
+
+        vista.getTxtBuscarCatalogo().textProperty().addListener((obs, oldVal, newVal) -> aplicarFiltroCatalogo(false));
+
+        vista.getCmbFiltroCategoria().setOnAction(e -> {
+            cargarSubcategoriasFiltro(vista.getCmbFiltroCategoria().getValue());
+            aplicarFiltroCatalogo(true);
         });
 
-        vista.getTxtBuscarCatalogo().textProperty().addListener((obs, oldVal, newVal) -> {
-            servicioProductos.filtrar(newVal, vista.getCmbFiltroCategoria().getValue());
-            actualizarContadorCatalogo();
-        });
-
-        vista.getCmbFiltroCategoria().setOnAction(e -> vista.getBtnFiltrarProductos().fire());
+        vista.getCmbFiltroSubcategoria().setOnAction(e -> aplicarFiltroCatalogo(true));
 
         vista.getBtnRecargarCatalogo().setOnAction(e -> {
             vista.getTxtBuscarCatalogo().clear();
             vista.getCmbFiltroCategoria().getSelectionModel().selectFirst();
+            cargarSubcategoriasFiltro(vista.getCmbFiltroCategoria().getValue());
             servicioProductos.recargarProductos();
             actualizarContadorCatalogo();
+            actualizarVistaPreviaProducto(null);
             vista.getLblMensajeEstado().setText("Catálogo completo recargado.");
         });
 
@@ -773,6 +787,88 @@ public class Controlador {
         } else {
             vista.getLblAlertaStock().setText("");
         }
+    }
+
+    private void agregarServicioRapido(String codigo, String nombre, double precio) {
+        int cant = 1;
+        try {
+            String txt = vista.getTxtCantidad().getText().trim();
+            if (!txt.isEmpty()) cant = Math.max(1, Integer.parseInt(txt));
+        } catch (NumberFormatException ignored) {
+        }
+        String msg = servicioVentas.agregarServicioRapido(codigo, nombre, precio, cant);
+        vista.getTxtCantidad().setText("1");
+        vista.getTblProductos().refresh();
+        recalcularTotalesVenta();
+        vista.getLblMensajeEstado().setText(msg);
+        vista.getTxtCodigoBarras().requestFocus();
+    }
+
+    private void cargarSubcategoriasFiltro(String categoria) {
+        if (vista.getCmbFiltroSubcategoria() == null) return;
+        List<String> opciones = new ArrayList<>();
+        opciones.add("Todas");
+        opciones.addAll(servicioProductos.obtenerSubcategorias(categoria));
+        vista.getCmbFiltroSubcategoria().setItems(FXCollections.observableArrayList(opciones));
+        vista.getCmbFiltroSubcategoria().getSelectionModel().selectFirst();
+    }
+
+    private void aplicarFiltroCatalogo(boolean actualizarMensaje) {
+        String busqueda = vista.getTxtBuscarCatalogo().getText();
+        String cat = vista.getCmbFiltroCategoria().getValue();
+        String sub = vista.getCmbFiltroSubcategoria() != null ? vista.getCmbFiltroSubcategoria().getValue() : null;
+        servicioProductos.filtrar(busqueda, cat, sub);
+        actualizarContadorCatalogo();
+        if (actualizarMensaje) {
+            vista.getLblMensajeEstado().setText("Filtro aplicado: " + servicioProductos.getListaProductos().size() + " productos encontrados.");
+        }
+    }
+
+    private void actualizarVistaPreviaProducto(Producto p) {
+        if (vista.getImgProductoPreview() == null) return;
+        if (p == null) {
+            vista.getImgProductoPreview().setImage(null);
+            vista.getLblPreviewSinImagen().setVisible(true);
+            vista.getLblPreviewNombre().setText("Selecciona un artículo");
+            vista.getLblPreviewCategoria().setText("Categoría · Subcategoría");
+            vista.getLblPreviewCodigo().setText("Código: —");
+            vista.getLblPreviewPrecio().setText(formatearMoneda(0.0));
+            vista.getLblPreviewStock().setText("Existencias: —");
+            vista.getLblPreviewImagenRuta().setText("Imagen: —");
+            return;
+        }
+
+        vista.getLblPreviewNombre().setText(p.getNombre());
+        vista.getLblPreviewCategoria().setText(p.getCategoria() + " · " + p.getSubcategoria());
+        vista.getLblPreviewCodigo().setText("Código: " + p.getCodigo());
+        vista.getLblPreviewPrecio().setText(formatearMoneda(p.getPrecio()));
+        vista.getLblPreviewStock().setText("Existencias: " + p.getStock() + " (Mín: " + p.getStockMinimo() + ")");
+
+        String ruta = p.getImagen();
+        vista.getLblPreviewImagenRuta().setText("Imagen: " + (ruta != null && !ruta.isEmpty() ? ruta : "Sin asignar"));
+
+        Image img = cargarImagenProducto(ruta);
+        vista.getImgProductoPreview().setImage(img);
+        vista.getLblPreviewSinImagen().setVisible(img == null);
+    }
+
+    private Image cargarImagenProducto(String ruta) {
+        if (ruta == null || ruta.trim().isEmpty()) return null;
+        try {
+            File archivo = new File(ruta);
+            if (!archivo.exists()) archivo = new File("imagenes", ruta);
+            if (archivo.exists() && archivo.isFile()) {
+                Image img = new Image(archivo.toURI().toString(), 182, 146, true, true);
+                if (!img.isError()) return img;
+            }
+            URL recurso = getClass().getResource("/application/vista/imagenes/" + ruta);
+            if (recurso != null) {
+                Image img = new Image(recurso.toExternalForm(), 182, 146, true, true);
+                if (!img.isError()) return img;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private void actualizarContadorCatalogo() {

@@ -225,11 +225,29 @@ public class RepositorioDatos {
     }
 
     public synchronized List<Producto> buscarProductosPorCriterio(String texto, String categoria) {
+        return buscarProductosPorCriterio(texto, categoria, null);
+    }
+
+    public synchronized List<Producto> buscarProductosPorCriterio(String texto, String categoria, String subcategoria) {
         String txt = (texto != null) ? texto.trim().toLowerCase() : "";
         boolean filtrarCat = categoria != null && !categoria.isEmpty() && !categoria.equalsIgnoreCase("Todas las categorías");
+        boolean filtrarSub = subcategoria != null && !subcategoria.isEmpty()
+            && !subcategoria.equalsIgnoreCase("Todas") && !subcategoria.equalsIgnoreCase("Todas las subcategorías");
         return listarTodosProductos().stream()
             .filter(p -> txt.isEmpty() || p.getCodigo().toLowerCase().contains(txt) || p.getNombre().toLowerCase().contains(txt))
             .filter(p -> !filtrarCat || (p.getCategoria() != null && p.getCategoria().equalsIgnoreCase(categoria)))
+            .filter(p -> !filtrarSub || (p.getSubcategoria() != null && p.getSubcategoria().equalsIgnoreCase(subcategoria)))
+            .collect(Collectors.toList());
+    }
+
+    public synchronized List<String> obtenerSubcategorias(String categoria) {
+        boolean filtrarCat = categoria != null && !categoria.isEmpty() && !categoria.equalsIgnoreCase("Todas las categorías");
+        return listarTodosProductos().stream()
+            .filter(p -> !filtrarCat || (p.getCategoria() != null && p.getCategoria().equalsIgnoreCase(categoria)))
+            .map(Producto::getSubcategoria)
+            .filter(s -> s != null && !s.trim().isEmpty())
+            .distinct()
+            .sorted(String.CASE_INSENSITIVE_ORDER)
             .collect(Collectors.toList());
     }
 

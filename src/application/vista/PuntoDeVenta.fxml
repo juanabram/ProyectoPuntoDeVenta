@@ -19,12 +19,14 @@
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.control.ToolBar?>
+<?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.RowConstraints?>
+<?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
@@ -56,7 +58,7 @@
             <!-- Encabezado de Sesión y Terminal -->
             <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="session-bar">
                <children>
-                  <Label styleClass="session-title" text="PUNTO DE VENTA" />
+                  <Label styleClass="session-title" text="PAPELERÍA · POS" />
                   <Separator orientation="VERTICAL" />
                   <Label text="Caja 01" />
                   <Separator orientation="VERTICAL" />
@@ -88,11 +90,22 @@
                            <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="scanner-bar">
                               <children>
                                  <Label styleClass="scanner-label" text="Código:" />
-                                 <TextField fx:id="txtCodigoBarras" accessibleHelp="Teclee o escanee el código del producto y presione Enter" accessibleText="Código de barras o SKU del producto" promptText="Escanear código o teclear [F2]..." styleClass="scanner-input" HBox.hgrow="ALWAYS" />
+                                 <TextField fx:id="txtCodigoBarras" accessibleHelp="Teclee o escanee el código del artículo y presione Enter" accessibleText="Código de barras o SKU del artículo" promptText="Escanear código o buscar artículo [F2]..." styleClass="scanner-input" HBox.hgrow="ALWAYS" />
                                  <Label styleClass="scanner-label" text="Cant:" />
                                  <TextField fx:id="txtCantidad" accessibleHelp="Número de unidades a vender" accessibleText="Cantidad de piezas" alignment="CENTER" prefWidth="60.0" styleClass="qty-input" text="1" />
                                  <Button fx:id="btnAgregar" accessibleText="Agregar producto al carrito de venta" defaultButton="true" mnemonicParsing="false" styleClass="btn-accent" text="Agregar" />
                                  <Button fx:id="btnBuscar" accessibleText="Buscar producto en el catálogo" mnemonicParsing="false" styleClass="btn-secondary" text="Buscar (F2)" />
+                              </children>
+                           </HBox>
+
+                           <!-- Servicios rápidos de Papelería -->
+                           <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="quick-services-bar">
+                              <children>
+                                 <Label styleClass="quick-services-label" text="Servicios rápidos:" />
+                                 <Button fx:id="btnSrvCopiaBN" mnemonicParsing="false" styleClass="btn-chip" text="+ Copia B/N ($1.50)" />
+                                 <Button fx:id="btnSrvImpresionColor" mnemonicParsing="false" styleClass="btn-chip" text="+ Impresión Color ($5.00)" />
+                                 <Button fx:id="btnSrvEngargolado" mnemonicParsing="false" styleClass="btn-chip" text="+ Engargolado ($35.00)" />
+                                 <Button fx:id="btnSrvEnmicado" mnemonicParsing="false" styleClass="btn-chip" text="+ Enmicado ($15.00)" />
                               </children>
                            </HBox>
                           
@@ -215,33 +228,59 @@
                  </padding>
                  <children>
                     <!-- Filtros y Búsqueda de Productos -->
-                    <HBox alignment="CENTER_LEFT" spacing="12.0">
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
                        <children>
                           <Label text="Buscar:" />
-                          <TextField fx:id="txtBuscarCatalogo" accessibleText="Campo de búsqueda de productos por nombre o código" promptText="Buscar por nombre o código..." HBox.hgrow="ALWAYS" />
+                          <TextField fx:id="txtBuscarCatalogo" accessibleText="Campo de búsqueda de artículos por nombre, marca o código" promptText="Buscar por artículo, marca o código..." HBox.hgrow="ALWAYS" />
                           <Label text="Categoría:" />
-                          <ComboBox fx:id="cmbFiltroCategoria" prefWidth="180.0" promptText="Todas las categorías" />
+                          <ComboBox fx:id="cmbFiltroCategoria" prefWidth="165.0" promptText="Todas las categorías" />
+                          <Label text="Subcategoría:" />
+                          <ComboBox fx:id="cmbFiltroSubcategoria" prefWidth="155.0" promptText="Todas" />
                           <Button fx:id="btnFiltrarProductos" mnemonicParsing="false" styleClass="btn-secondary" text="Filtrar" />
                           <Button fx:id="btnRecargarCatalogo" mnemonicParsing="false" styleClass="btn-secondary" text="Limpiar" />
                        </children>
                     </HBox>
                     
-                    <!-- Tabla del Catálogo de Productos (Mínimo 400 productos) -->
-                    <TableView fx:id="tblCatalogoProductos" VBox.vgrow="ALWAYS">
-                             <columnResizePolicy>
-                               <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
-                             </columnResizePolicy>
-                      <columns>
-                        <TableColumn fx:id="colCatCodigo" prefWidth="110.0" text="Código" />
-                        <TableColumn fx:id="colCatNombre" prefWidth="250.0" text="Nombre" />
-                        <TableColumn fx:id="colCatCategoria" prefWidth="140.0" text="Categoría" />
-                        <TableColumn fx:id="colCatSubcategoria" prefWidth="140.0" text="Subcategoría" />
-                        <TableColumn fx:id="colCatPrecio" prefWidth="100.0" text="Precio" />
-                        <TableColumn fx:id="colCatStock" prefWidth="80.0" text="Stock" />
-                        <TableColumn fx:id="colCatStockMin" prefWidth="85.0" text="Mínimo" />
-                        <TableColumn fx:id="colCatEstado" prefWidth="100.0" text="Estado" />
-                      </columns>
-                    </TableView>
+                    <!-- Tabla del Catálogo + Panel de Vista Previa de Imagen -->
+                    <HBox spacing="12.0" VBox.vgrow="ALWAYS">
+                       <children>
+                          <TableView fx:id="tblCatalogoProductos" HBox.hgrow="ALWAYS">
+                                   <columnResizePolicy>
+                                     <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                                   </columnResizePolicy>
+                            <columns>
+                              <TableColumn fx:id="colCatCodigo" prefWidth="110.0" text="Código" />
+                              <TableColumn fx:id="colCatNombre" prefWidth="220.0" text="Nombre" />
+                              <TableColumn fx:id="colCatCategoria" prefWidth="125.0" text="Categoría" />
+                              <TableColumn fx:id="colCatSubcategoria" prefWidth="125.0" text="Subcategoría" />
+                              <TableColumn fx:id="colCatPrecio" prefWidth="85.0" text="Precio" />
+                              <TableColumn fx:id="colCatStock" prefWidth="65.0" text="Stock" />
+                              <TableColumn fx:id="colCatStockMin" prefWidth="70.0" text="Mínimo" />
+                              <TableColumn fx:id="colCatEstado" prefWidth="80.0" text="Estado" />
+                            </columns>
+                          </TableView>
+
+                          <VBox maxWidth="245.0" minWidth="215.0" prefWidth="230.0" spacing="8.0" styleClass="product-preview-card">
+                             <children>
+                                <Label styleClass="preview-header" text="VISTA PREVIA" />
+                                <StackPane prefHeight="160.0" prefWidth="196.0" styleClass="preview-image-box">
+                                   <children>
+                                      <ImageView fx:id="imgProductoPreview" fitHeight="146.0" fitWidth="182.0" pickOnBounds="true" preserveRatio="true" />
+                                      <Label fx:id="lblPreviewSinImagen" styleClass="preview-placeholder" text="Sin imagen" />
+                                   </children>
+                                </StackPane>
+                                <Label fx:id="lblPreviewNombre" styleClass="preview-title" text="Selecciona un artículo" wrapText="true" />
+                                <Label fx:id="lblPreviewCategoria" styleClass="preview-meta" text="Categoría · Subcategoría" wrapText="true" />
+                                <Label fx:id="lblPreviewCodigo" styleClass="preview-code" text="Código: —" />
+                                <Separator />
+                                <Label fx:id="lblPreviewPrecio" styleClass="preview-price" text="\$0.00" />
+                                <Label fx:id="lblPreviewStock" styleClass="preview-meta" text="Existencias: —" />
+                                <Region VBox.vgrow="ALWAYS" />
+                                <Label fx:id="lblPreviewImagenRuta" styleClass="preview-hint" text="Imagen: —" wrapText="true" />
+                             </children>
+                          </VBox>
+                       </children>
+                    </HBox>
                     
                     <!-- Barra de Acciones del Catálogo -->
                     <HBox alignment="CENTER_LEFT" spacing="10.0">

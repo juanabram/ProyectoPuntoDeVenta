@@ -14,6 +14,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.image.ImageView;
 
 // Referencias FXML de los controles de la ventana principal
 public class VistaControlador {
@@ -42,6 +43,10 @@ public class VistaControlador {
     @FXML private TextField txtCantidad;
     @FXML private Button btnAgregar;
     @FXML private Button btnBuscar;
+    @FXML private Button btnSrvCopiaBN;
+    @FXML private Button btnSrvImpresionColor;
+    @FXML private Button btnSrvEngargolado;
+    @FXML private Button btnSrvEnmicado;
 
     @SuppressWarnings("rawtypes") @FXML private TableView tblProductos;
     @SuppressWarnings("rawtypes") @FXML private TableColumn colNumero;
@@ -72,8 +77,17 @@ public class VistaControlador {
     // Productos y categorias
     @FXML private TextField txtBuscarCatalogo;
     @FXML private ComboBox<String> cmbFiltroCategoria;
+    @FXML private ComboBox<String> cmbFiltroSubcategoria;
     @FXML private Button btnFiltrarProductos;
     @FXML private Button btnRecargarCatalogo;
+    @FXML private ImageView imgProductoPreview;
+    @FXML private Label lblPreviewSinImagen;
+    @FXML private Label lblPreviewNombre;
+    @FXML private Label lblPreviewCategoria;
+    @FXML private Label lblPreviewCodigo;
+    @FXML private Label lblPreviewPrecio;
+    @FXML private Label lblPreviewStock;
+    @FXML private Label lblPreviewImagenRuta;
 
     @SuppressWarnings("rawtypes") @FXML private TableView tblCatalogoProductos;
     @SuppressWarnings("rawtypes") @FXML private TableColumn colCatCodigo;
@@ -167,6 +181,10 @@ public class VistaControlador {
     public TextField getTxtCantidad() { return txtCantidad; }
     public Button getBtnAgregar() { return btnAgregar; }
     public Button getBtnBuscar() { return btnBuscar; }
+    public Button getBtnSrvCopiaBN() { return btnSrvCopiaBN; }
+    public Button getBtnSrvImpresionColor() { return btnSrvImpresionColor; }
+    public Button getBtnSrvEngargolado() { return btnSrvEngargolado; }
+    public Button getBtnSrvEnmicado() { return btnSrvEnmicado; }
 
     @SuppressWarnings("rawtypes") public TableView getTblProductos() { return tblProductos; }
     @SuppressWarnings("rawtypes") public TableColumn getColNumero() { return colNumero; }
@@ -197,8 +215,17 @@ public class VistaControlador {
     // Productos
     public TextField getTxtBuscarCatalogo() { return txtBuscarCatalogo; }
     public ComboBox<String> getCmbFiltroCategoria() { return cmbFiltroCategoria; }
+    public ComboBox<String> getCmbFiltroSubcategoria() { return cmbFiltroSubcategoria; }
     public Button getBtnFiltrarProductos() { return btnFiltrarProductos; }
     public Button getBtnRecargarCatalogo() { return btnRecargarCatalogo; }
+    public ImageView getImgProductoPreview() { return imgProductoPreview; }
+    public Label getLblPreviewSinImagen() { return lblPreviewSinImagen; }
+    public Label getLblPreviewNombre() { return lblPreviewNombre; }
+    public Label getLblPreviewCategoria() { return lblPreviewCategoria; }
+    public Label getLblPreviewCodigo() { return lblPreviewCodigo; }
+    public Label getLblPreviewPrecio() { return lblPreviewPrecio; }
+    public Label getLblPreviewStock() { return lblPreviewStock; }
+    public Label getLblPreviewImagenRuta() { return lblPreviewImagenRuta; }
     @SuppressWarnings("rawtypes") public TableView getTblCatalogoProductos() { return tblCatalogoProductos; }
     @SuppressWarnings("rawtypes") public TableColumn getColCatCodigo() { return colCatCodigo; }
     @SuppressWarnings("rawtypes") public TableColumn getColCatNombre() { return colCatNombre; }

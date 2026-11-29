@@ -19,7 +19,7 @@ public class ServicioReportes {
         StringBuilder sb = new StringBuilder();
         sb.append("=========================================================================\n");
         sb.append("                  REPORTE OFICIAL DEL SISTEMA POS                       \n");
-        sb.append("                     TIENDA DE CONVENIENCIA                              \n");
+        sb.append("                            PAPELERÍA                                    \n");
         sb.append("=========================================================================\n");
         sb.append("Tipo de Reporte  : ").append(tipoReporte).append("\n");
         sb.append("Fecha de Emisión : ").append(LocalDateTime.now().format(FMT_FECHA)).append("\n");

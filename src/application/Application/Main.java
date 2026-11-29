@@ -23,7 +23,7 @@ public class Main extends Application {
 
             Scene scene = new Scene(root);
             scene.getStylesheets().add(getClass().getResource("/application/vista/estilos.css").toExternalForm());
-            primaryStage.setTitle("Punto de Venta - Tienda de Conveniencia");
+            primaryStage.setTitle("Punto de Venta - Papelería");
             primaryStage.setScene(scene);
             primaryStage.setMinWidth(950);
             primaryStage.setMinHeight(650);

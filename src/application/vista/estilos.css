@@ -485,3 +485,92 @@
     -fx-text-fill: #6366F1 !important;
     -fx-font-weight: bold;
 }
+
+
+/* Servicios rápidos de Papelería (Ventas) */
+.quick-services-bar {
+    -fx-padding: 2px 4px;
+}
+
+.quick-services-label {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #475569;
+}
+
+.btn-chip {
+    -fx-background-color: #EEF2FF;
+    -fx-text-fill: #4338CA;
+    -fx-border-color: #C7D2FE;
+    -fx-border-width: 1px;
+    -fx-border-radius: 14px;
+    -fx-background-radius: 14px;
+    -fx-padding: 4px 12px;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.btn-chip:hover {
+    -fx-background-color: #6366F1;
+    -fx-text-fill: #FFFFFF;
+    -fx-border-color: #6366F1;
+}
+
+/* Panel lateral de vista previa de artículo (Productos) */
+.product-preview-card {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-padding: 12px;
+}
+
+.preview-header {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #64748B;
+}
+
+.preview-image-box {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+}
+
+.preview-placeholder {
+    -fx-font-size: 12px;
+    -fx-text-fill: #94A3B8;
+}
+
+.preview-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.preview-meta {
+    -fx-font-size: 12px;
+    -fx-text-fill: #475569;
+}
+
+.preview-code {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11.5px;
+    -fx-text-fill: #64748B;
+}
+
+.preview-price {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #6366F1;
+}
+
+.preview-hint {
+    -fx-font-size: 11px;
+    -fx-text-fill: #94A3B8;
+}
