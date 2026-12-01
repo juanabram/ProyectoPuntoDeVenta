@@ -17,18 +17,36 @@ public class ItemDevolucion {
     private final IntegerProperty cantDevolver = new SimpleIntegerProperty();
     private final DoubleProperty subtotalReembolso = new SimpleDoubleProperty();
 
+    private double precioExacto;
+    private int cantYaDevuelta;
+
     public ItemDevolucion(String codigo, String descripcion, double precio, int cantComprada, int cantDevolver) {
+        this(codigo, descripcion, precio, cantComprada, 0, cantDevolver);
+    }
+
+    public ItemDevolucion(String codigo, String descripcion, double precioUnitarioReembolso,
+                          int cantComprada, int cantYaDevuelta, int cantDevolver) {
         this.codigo.set(codigo);
         this.descripcion.set(descripcion);
-        this.precio.set(precio);
+        this.precioExacto = Math.max(0.0, precioUnitarioReembolso);
+        this.precio.set(redondearMoneda(this.precioExacto));
         this.cantComprada.set(cantComprada);
+        this.cantYaDevuelta = Math.max(0, cantYaDevuelta);
         this.cantDevolver.set(cantDevolver);
         recalcularReembolso();
     }
 
-    public void recalcularReembolso() {
-        this.subtotalReembolso.set(getPrecio() * getCantDevolver());
+    private static double redondearMoneda(double valor) {
+        return Math.round(valor * 100.0) / 100.0;
     }
+
+    public void recalcularReembolso() {
+        this.subtotalReembolso.set(redondearMoneda(this.precioExacto * getCantDevolver()));
+    }
+
+    public int getCantYaDevuelta() { return cantYaDevuelta; }
+    public void setCantYaDevuelta(int cantYaDevuelta) { this.cantYaDevuelta = Math.max(0, cantYaDevuelta); }
+    public int getCantDisponible() { return Math.max(0, getCantComprada() - cantYaDevuelta); }
 
     public StringProperty codigoProperty() { return codigo; }
     public StringProperty descripcionProperty() { return descripcion; }
@@ -38,23 +56,24 @@ public class ItemDevolucion {
     public DoubleProperty subtotalReembolsoProperty() { return subtotalReembolso; }
 
     public String getCodigo() { return codigo.get(); }
-    public void setCodigo(String val) { this.codigo.set(val); }
+    public void setCodigo(String valor) { this.codigo.set(valor); }
 
     public String getDescripcion() { return descripcion.get(); }
-    public void setDescripcion(String val) { this.descripcion.set(val); }
+    public void setDescripcion(String valor) { this.descripcion.set(valor); }
 
     public double getPrecio() { return precio.get(); }
-    public void setPrecio(double val) { 
-        this.precio.set(val); 
+    public void setPrecio(double valor) {
+        this.precioExacto = Math.max(0.0, valor);
+        this.precio.set(redondearMoneda(this.precioExacto));
         recalcularReembolso();
     }
 
     public int getCantComprada() { return cantComprada.get(); }
-    public void setCantComprada(int val) { this.cantComprada.set(val); }
+    public void setCantComprada(int valor) { this.cantComprada.set(valor); }
 
     public int getCantDevolver() { return cantDevolver.get(); }
-    public void setCantDevolver(int val) { 
-        this.cantDevolver.set(val); 
+    public void setCantDevolver(int valor) {
+        this.cantDevolver.set(valor);
         recalcularReembolso();
     }
 

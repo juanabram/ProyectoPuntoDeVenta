@@ -1,5 +1,9 @@
-package application.Controlador;
+package application.controlador;
 
+import application.modelo.ItemDevolucion;
+import application.modelo.ItemVenta;
+import application.modelo.MovimientoInventario;
+import application.modelo.Producto;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -16,7 +20,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.image.ImageView;
 
-// Referencias FXML de los controles de la ventana principal
+// Referencias FXML fuertemente tipadas de los controles de la ventana principal
 public class VistaControlador {
 
     // Menu superior
@@ -48,14 +52,14 @@ public class VistaControlador {
     @FXML private Button btnSrvEngargolado;
     @FXML private Button btnSrvEnmicado;
 
-    @SuppressWarnings("rawtypes") @FXML private TableView tblProductos;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colNumero;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCodigo;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDescripcion;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colPrecio;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCantidad;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDescuento;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colImporte;
+    @FXML private TableView<ItemVenta> tblProductos;
+    @FXML private TableColumn<ItemVenta, Integer> colNumero;
+    @FXML private TableColumn<ItemVenta, String> colCodigo;
+    @FXML private TableColumn<ItemVenta, String> colDescripcion;
+    @FXML private TableColumn<ItemVenta, Double> colPrecio;
+    @FXML private TableColumn<ItemVenta, Integer> colCantidad;
+    @FXML private TableColumn<ItemVenta, Double> colDescuento;
+    @FXML private TableColumn<ItemVenta, Double> colImporte;
 
     @FXML private Button btnEliminarArticulo;
     @FXML private Button btnModificarCantidad;
@@ -89,15 +93,15 @@ public class VistaControlador {
     @FXML private Label lblPreviewStock;
     @FXML private Label lblPreviewImagenRuta;
 
-    @SuppressWarnings("rawtypes") @FXML private TableView tblCatalogoProductos;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatCodigo;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatNombre;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatCategoria;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatSubcategoria;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatPrecio;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatStock;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatStockMin;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colCatEstado;
+    @FXML private TableView<Producto> tblCatalogoProductos;
+    @FXML private TableColumn<Producto, String> colCatCodigo;
+    @FXML private TableColumn<Producto, String> colCatNombre;
+    @FXML private TableColumn<Producto, String> colCatCategoria;
+    @FXML private TableColumn<Producto, String> colCatSubcategoria;
+    @FXML private TableColumn<Producto, Double> colCatPrecio;
+    @FXML private TableColumn<Producto, Integer> colCatStock;
+    @FXML private TableColumn<Producto, Integer> colCatStockMin;
+    @FXML private TableColumn<Producto, String> colCatEstado;
 
     @FXML private Button btnNuevoProducto;
     @FXML private Button btnModificarProducto;
@@ -111,14 +115,14 @@ public class VistaControlador {
     @FXML private CheckBox chkSoloBajoStock;
     @FXML private Button btnRefrescarInventario;
 
-    @SuppressWarnings("rawtypes") @FXML private TableView tblInventario;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvCodigo;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvProducto;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvCategoria;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvExistencias;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvStockMinimo;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvEstado;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colInvUltimoMovimiento;
+    @FXML private TableView<MovimientoInventario> tblInventario;
+    @FXML private TableColumn<MovimientoInventario, String> colInvCodigo;
+    @FXML private TableColumn<MovimientoInventario, String> colInvProducto;
+    @FXML private TableColumn<MovimientoInventario, String> colInvCategoria;
+    @FXML private TableColumn<MovimientoInventario, Integer> colInvExistencias;
+    @FXML private TableColumn<MovimientoInventario, Integer> colInvStockMinimo;
+    @FXML private TableColumn<MovimientoInventario, String> colInvEstado;
+    @FXML private TableColumn<MovimientoInventario, String> colInvUltimoMovimiento;
 
     @FXML private Button btnEntradaStock;
     @FXML private Button btnSalidaStock;
@@ -130,13 +134,13 @@ public class VistaControlador {
     @FXML private Button btnBuscarTicketDevolucion;
     @FXML private Label lblInfoTicketDevolucion;
 
-    @SuppressWarnings("rawtypes") @FXML private TableView tblDevoluciones;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDevCodigo;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDevDescripcion;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDevPrecio;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDevCantComprada;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDevCantDevolver;
-    @SuppressWarnings("rawtypes") @FXML private TableColumn colDevSubtotalReembolso;
+    @FXML private TableView<ItemDevolucion> tblDevoluciones;
+    @FXML private TableColumn<ItemDevolucion, String> colDevCodigo;
+    @FXML private TableColumn<ItemDevolucion, String> colDevDescripcion;
+    @FXML private TableColumn<ItemDevolucion, Double> colDevPrecio;
+    @FXML private TableColumn<ItemDevolucion, Integer> colDevCantComprada;
+    @FXML private TableColumn<ItemDevolucion, Integer> colDevCantDevolver;
+    @FXML private TableColumn<ItemDevolucion, Double> colDevSubtotalReembolso;
 
     @FXML private ComboBox<String> cmbMotivoDevolucion;
     @FXML private CheckBox chkReintegrarStock;
@@ -164,12 +168,11 @@ public class VistaControlador {
     @FXML private Separator sepAlertaStock;
     @FXML private Label lblMensajeEstado;
 
-    // Getters y setters
+    // Getters
 
     public MenuItem getMenuNuevaVenta() { return menuNuevaVenta; }
     public MenuItem getMenuCancelarVenta() { return menuCancelarVenta; }
     public MenuItem getMenuSalir() { return menuSalir; }
-
     public MenuItem getMenuAtajos() { return menuAtajos; }
     public MenuItem getMenuAcercaDe() { return menuAcercaDe; }
 
@@ -193,14 +196,14 @@ public class VistaControlador {
     public Button getBtnSrvEngargolado() { return btnSrvEngargolado; }
     public Button getBtnSrvEnmicado() { return btnSrvEnmicado; }
 
-    @SuppressWarnings("rawtypes") public TableView getTblProductos() { return tblProductos; }
-    @SuppressWarnings("rawtypes") public TableColumn getColNumero() { return colNumero; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCodigo() { return colCodigo; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDescripcion() { return colDescripcion; }
-    @SuppressWarnings("rawtypes") public TableColumn getColPrecio() { return colPrecio; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCantidad() { return colCantidad; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDescuento() { return colDescuento; }
-    @SuppressWarnings("rawtypes") public TableColumn getColImporte() { return colImporte; }
+    public TableView<ItemVenta> getTblProductos() { return tblProductos; }
+    public TableColumn<ItemVenta, Integer> getColNumero() { return colNumero; }
+    public TableColumn<ItemVenta, String> getColCodigo() { return colCodigo; }
+    public TableColumn<ItemVenta, String> getColDescripcion() { return colDescripcion; }
+    public TableColumn<ItemVenta, Double> getColPrecio() { return colPrecio; }
+    public TableColumn<ItemVenta, Integer> getColCantidad() { return colCantidad; }
+    public TableColumn<ItemVenta, Double> getColDescuento() { return colDescuento; }
+    public TableColumn<ItemVenta, Double> getColImporte() { return colImporte; }
 
     public Button getBtnEliminarArticulo() { return btnEliminarArticulo; }
     public Button getBtnModificarCantidad() { return btnModificarCantidad; }
@@ -233,15 +236,17 @@ public class VistaControlador {
     public Label getLblPreviewPrecio() { return lblPreviewPrecio; }
     public Label getLblPreviewStock() { return lblPreviewStock; }
     public Label getLblPreviewImagenRuta() { return lblPreviewImagenRuta; }
-    @SuppressWarnings("rawtypes") public TableView getTblCatalogoProductos() { return tblCatalogoProductos; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatCodigo() { return colCatCodigo; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatNombre() { return colCatNombre; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatCategoria() { return colCatCategoria; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatSubcategoria() { return colCatSubcategoria; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatPrecio() { return colCatPrecio; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatStock() { return colCatStock; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatStockMin() { return colCatStockMin; }
-    @SuppressWarnings("rawtypes") public TableColumn getColCatEstado() { return colCatEstado; }
+
+    public TableView<Producto> getTblCatalogoProductos() { return tblCatalogoProductos; }
+    public TableColumn<Producto, String> getColCatCodigo() { return colCatCodigo; }
+    public TableColumn<Producto, String> getColCatNombre() { return colCatNombre; }
+    public TableColumn<Producto, String> getColCatCategoria() { return colCatCategoria; }
+    public TableColumn<Producto, String> getColCatSubcategoria() { return colCatSubcategoria; }
+    public TableColumn<Producto, Double> getColCatPrecio() { return colCatPrecio; }
+    public TableColumn<Producto, Integer> getColCatStock() { return colCatStock; }
+    public TableColumn<Producto, Integer> getColCatStockMin() { return colCatStockMin; }
+    public TableColumn<Producto, String> getColCatEstado() { return colCatEstado; }
+
     public Button getBtnNuevoProducto() { return btnNuevoProducto; }
     public Button getBtnModificarProducto() { return btnModificarProducto; }
     public Button getBtnBajaLogicaProducto() { return btnBajaLogicaProducto; }
@@ -253,14 +258,16 @@ public class VistaControlador {
     public ComboBox<String> getCmbFiltroInventario() { return cmbFiltroInventario; }
     public CheckBox getChkSoloBajoStock() { return chkSoloBajoStock; }
     public Button getBtnRefrescarInventario() { return btnRefrescarInventario; }
-    @SuppressWarnings("rawtypes") public TableView getTblInventario() { return tblInventario; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvCodigo() { return colInvCodigo; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvProducto() { return colInvProducto; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvCategoria() { return colInvCategoria; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvExistencias() { return colInvExistencias; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvStockMinimo() { return colInvStockMinimo; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvEstado() { return colInvEstado; }
-    @SuppressWarnings("rawtypes") public TableColumn getColInvUltimoMovimiento() { return colInvUltimoMovimiento; }
+
+    public TableView<MovimientoInventario> getTblInventario() { return tblInventario; }
+    public TableColumn<MovimientoInventario, String> getColInvCodigo() { return colInvCodigo; }
+    public TableColumn<MovimientoInventario, String> getColInvProducto() { return colInvProducto; }
+    public TableColumn<MovimientoInventario, String> getColInvCategoria() { return colInvCategoria; }
+    public TableColumn<MovimientoInventario, Integer> getColInvExistencias() { return colInvExistencias; }
+    public TableColumn<MovimientoInventario, Integer> getColInvStockMinimo() { return colInvStockMinimo; }
+    public TableColumn<MovimientoInventario, String> getColInvEstado() { return colInvEstado; }
+    public TableColumn<MovimientoInventario, String> getColInvUltimoMovimiento() { return colInvUltimoMovimiento; }
+
     public Button getBtnEntradaStock() { return btnEntradaStock; }
     public Button getBtnSalidaStock() { return btnSalidaStock; }
     public Button getBtnAjusteStock() { return btnAjusteStock; }
@@ -270,13 +277,15 @@ public class VistaControlador {
     public TextField getTxtFolioDevolucion() { return txtFolioDevolucion; }
     public Button getBtnBuscarTicketDevolucion() { return btnBuscarTicketDevolucion; }
     public Label getLblInfoTicketDevolucion() { return lblInfoTicketDevolucion; }
-    @SuppressWarnings("rawtypes") public TableView getTblDevoluciones() { return tblDevoluciones; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDevCodigo() { return colDevCodigo; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDevDescripcion() { return colDevDescripcion; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDevPrecio() { return colDevPrecio; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDevCantComprada() { return colDevCantComprada; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDevCantDevolver() { return colDevCantDevolver; }
-    @SuppressWarnings("rawtypes") public TableColumn getColDevSubtotalReembolso() { return colDevSubtotalReembolso; }
+
+    public TableView<ItemDevolucion> getTblDevoluciones() { return tblDevoluciones; }
+    public TableColumn<ItemDevolucion, String> getColDevCodigo() { return colDevCodigo; }
+    public TableColumn<ItemDevolucion, String> getColDevDescripcion() { return colDevDescripcion; }
+    public TableColumn<ItemDevolucion, Double> getColDevPrecio() { return colDevPrecio; }
+    public TableColumn<ItemDevolucion, Integer> getColDevCantComprada() { return colDevCantComprada; }
+    public TableColumn<ItemDevolucion, Integer> getColDevCantDevolver() { return colDevCantDevolver; }
+    public TableColumn<ItemDevolucion, Double> getColDevSubtotalReembolso() { return colDevSubtotalReembolso; }
+
     public ComboBox<String> getCmbMotivoDevolucion() { return cmbMotivoDevolucion; }
     public CheckBox getChkReintegrarStock() { return chkReintegrarStock; }
     public Button getBtnProcesarDevolucion() { return btnProcesarDevolucion; }

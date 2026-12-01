@@ -5,40 +5,43 @@ import java.util.ArrayList;
 import java.util.List;
 
 // Comprobante de devolucion y reembolso
-public class Devolucion {
+public class Devolucion extends OperacionComercial {
 
-    private String folioDevolucion;
     private String folioVentaOriginal;
-    private LocalDateTime fechaHora;
     private String motivo;
     private boolean reintegrarInventario;
-    private double totalReembolso;
     private List<ItemDevolucion> items;
 
     public Devolucion() {
+        super();
         this.items = new ArrayList<>();
-        this.fechaHora = LocalDateTime.now();
     }
 
     public Devolucion(String folioDevolucion, String folioVentaOriginal, String motivo,
                       boolean reintegrarInventario, double totalReembolso, List<ItemDevolucion> items) {
-        this.folioDevolucion = folioDevolucion;
+        super(folioDevolucion, LocalDateTime.now(), totalReembolso);
         this.folioVentaOriginal = folioVentaOriginal;
-        this.fechaHora = LocalDateTime.now();
         this.motivo = motivo;
         this.reintegrarInventario = reintegrarInventario;
-        this.totalReembolso = totalReembolso;
         this.items = new ArrayList<>(items);
     }
 
-    public String getFolioDevolucion() { return folioDevolucion; }
-    public void setFolioDevolucion(String folioDevolucion) { this.folioDevolucion = folioDevolucion; }
+    @Override
+    public String getTipoOperacion() {
+        return "DEVOLUCIÓN";
+    }
+
+    @Override
+    public String generarResumen() {
+        return String.format("%s %s (Ticket %s) | %d artículo(s) | Reembolso: $%.2f",
+            getTipoOperacion(), getFolioDevolucion(), folioVentaOriginal, items.size(), getTotalReembolso());
+    }
+
+    public String getFolioDevolucion() { return getFolio(); }
+    public void setFolioDevolucion(String folioDevolucion) { setFolio(folioDevolucion); }
 
     public String getFolioVentaOriginal() { return folioVentaOriginal; }
     public void setFolioVentaOriginal(String folioVentaOriginal) { this.folioVentaOriginal = folioVentaOriginal; }
-
-    public LocalDateTime getFechaHora() { return fechaHora; }
-    public void setFechaHora(LocalDateTime fechaHora) { this.fechaHora = fechaHora; }
 
     public String getMotivo() { return motivo; }
     public void setMotivo(String motivo) { this.motivo = motivo; }
@@ -46,8 +49,8 @@ public class Devolucion {
     public boolean isReintegrarInventario() { return reintegrarInventario; }
     public void setReintegrarInventario(boolean reintegrarInventario) { this.reintegrarInventario = reintegrarInventario; }
 
-    public double getTotalReembolso() { return totalReembolso; }
-    public void setTotalReembolso(double totalReembolso) { this.totalReembolso = totalReembolso; }
+    public double getTotalReembolso() { return getTotal(); }
+    public void setTotalReembolso(double totalReembolso) { setTotal(totalReembolso); }
 
     public List<ItemDevolucion> getItems() { return items; }
     public void setItems(List<ItemDevolucion> items) { this.items = items; }

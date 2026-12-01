@@ -35,7 +35,6 @@ public class Producto {
         this.estado.set(estado != null ? estado : "Activo");
     }
 
-    // Property getters
     public StringProperty codigoProperty() { return codigo; }
     public StringProperty nombreProperty() { return nombre; }
     public StringProperty categoriaProperty() { return categoria; }
@@ -46,7 +45,6 @@ public class Producto {
     public StringProperty estadoProperty() { return estado; }
     public StringProperty imagenProperty() { return imagen; }
 
-    // Standard getters y setters
     public String getCodigo() { return codigo.get(); }
     public void setCodigo(String valor) { this.codigo.set(valor); }
 

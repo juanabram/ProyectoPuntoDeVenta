@@ -1,7 +1,7 @@
-package application.Application;
+package application.app;
 
-import application.Controlador.Controlador;
-import application.Controlador.VistaControlador;
+import application.controlador.Controlador;
+import application.controlador.VistaControlador;
 import application.modelo.datos.RepositorioDatos;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -12,23 +12,24 @@ import javafx.stage.Stage;
 // Punto de entrada de la aplicacion JavaFX
 public class Main extends Application {
 
+    private Controlador controlador;
+
     @Override
     public void start(Stage primaryStage) {
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/application/vista/PuntoDeVenta.fxml"));
-            Parent root = loader.load();
+            FXMLLoader cargador = new FXMLLoader(getClass().getResource("/application/vista/PuntoDeVenta.fxml"));
+            Parent raiz = cargador.load();
 
-            VistaControlador vistaControlador = loader.getController();
-            new Controlador(vistaControlador);
+            VistaControlador vistaControlador = cargador.getController();
+            controlador = new Controlador(vistaControlador);
 
-            Scene scene = new Scene(root);
-            scene.getStylesheets().add(getClass().getResource("/application/vista/estilos.css").toExternalForm());
+            Scene escena = new Scene(raiz);
+            escena.getStylesheets().add(getClass().getResource("/application/vista/estilos.css").toExternalForm());
             primaryStage.setTitle("Punto de Venta - Papelería");
-            primaryStage.setScene(scene);
+            primaryStage.setScene(escena);
             primaryStage.setMinWidth(950);
             primaryStage.setMinHeight(650);
             primaryStage.show();
-
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -36,6 +37,9 @@ public class Main extends Application {
 
     @Override
     public void stop() {
+        if (controlador != null) {
+            controlador.detenerReloj();
+        }
         RepositorioDatos.getInstancia().cerrarConexion();
     }
 

@@ -5,46 +5,46 @@ import java.util.ArrayList;
 import java.util.List;
 
 // Venta registrada con sus totales y articulos
-public class Venta {
+public class Venta extends OperacionComercial {
 
-    private String folio;
-    private LocalDateTime fechaHora;
     private String cajero;
     private List<ItemVenta> items;
     private double subtotal;
     private double descuentoTotal;
     private double iva;
-    private double total;
     private String metodoPago;
     private double pagaCon;
     private double cambio;
 
     public Venta() {
+        super();
         this.items = new ArrayList<>();
-        this.fechaHora = LocalDateTime.now();
     }
 
     public Venta(String folio, String cajero, List<ItemVenta> items,
                  double subtotal, double descuentoTotal, double iva, double total,
                  String metodoPago, double pagaCon, double cambio) {
-        this.folio = folio;
-        this.fechaHora = LocalDateTime.now();
+        super(folio, LocalDateTime.now(), total);
         this.cajero = cajero;
         this.items = new ArrayList<>(items);
         this.subtotal = subtotal;
         this.descuentoTotal = descuentoTotal;
         this.iva = iva;
-        this.total = total;
         this.metodoPago = metodoPago;
         this.pagaCon = pagaCon;
         this.cambio = cambio;
     }
 
-    public String getFolio() { return folio; }
-    public void setFolio(String folio) { this.folio = folio; }
+    @Override
+    public String getTipoOperacion() {
+        return "VENTA";
+    }
 
-    public LocalDateTime getFechaHora() { return fechaHora; }
-    public void setFechaHora(LocalDateTime fechaHora) { this.fechaHora = fechaHora; }
+    @Override
+    public String generarResumen() {
+        return String.format("%s %s | %d artículo(s) | Pago: %s | Total: $%.2f",
+            getTipoOperacion(), getFolio(), items.size(), metodoPago, getTotal());
+    }
 
     public String getCajero() { return cajero; }
     public void setCajero(String cajero) { this.cajero = cajero; }
@@ -60,9 +60,6 @@ public class Venta {
 
     public double getIva() { return iva; }
     public void setIva(double iva) { this.iva = iva; }
-
-    public double getTotal() { return total; }
-    public void setTotal(double total) { this.total = total; }
 
     public String getMetodoPago() { return metodoPago; }
     public void setMetodoPago(String metodoPago) { this.metodoPago = metodoPago; }

@@ -3,21 +3,21 @@ module ProyectoPuntoDeVenta {
 	requires javafx.fxml;
 	requires javafx.graphics;
 	requires javafx.base;
-	
+
 	requires java.sql;
 	requires java.desktop;
 	requires java.xml;
 	requires java.naming;
 	requires jasperreports;
-	
-	exports application.Application;
+
+	exports application.app;
 	exports application.modelo;
 	exports application.modelo.datos;
+	exports application.modelo.reporte;
 	exports application.modelo.servicio;
-	exports application.Controlador;
+	exports application.controlador;
 
-	opens application.Application to javafx.graphics;
-	opens application.Controlador to javafx.fxml, javafx.graphics;
-	opens application.vista to javafx.fxml;
+	opens application.app to javafx.graphics;
+	opens application.controlador to javafx.fxml, javafx.graphics;
 	opens application.modelo to javafx.base;
 }

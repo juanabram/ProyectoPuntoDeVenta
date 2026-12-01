@@ -22,20 +22,22 @@ public class ItemVenta {
         this.numero.set(numero);
         this.codigo.set(codigo);
         this.descripcion.set(descripcion);
-        this.precio.set(precio);
+        this.precio.set(redondearMoneda(precio));
         this.cantidad.set(cantidad);
-        this.descuento.set(descuento);
+        this.descuento.set(redondearMoneda(descuento));
         recalcularImporte();
     }
 
-    public void recalcularImporte() {
-        double sub = getPrecio() * getCantidad();
-        double desc = getDescuento();
-        double total = Math.max(0.0, sub - desc);
-        this.importe.set(total);
+    private static double redondearMoneda(double valor) {
+        return Math.round(valor * 100.0) / 100.0;
     }
 
-    // Property getters
+    public void recalcularImporte() {
+        double subtotalBruto = getPrecio() * getCantidad();
+        double totalLinea = Math.max(0.0, redondearMoneda(subtotalBruto - getDescuento()));
+        this.importe.set(totalLinea);
+    }
+
     public IntegerProperty numeroProperty() { return numero; }
     public StringProperty codigoProperty() { return codigo; }
     public StringProperty descripcionProperty() { return descripcion; }
@@ -44,7 +46,6 @@ public class ItemVenta {
     public DoubleProperty descuentoProperty() { return descuento; }
     public DoubleProperty importeProperty() { return importe; }
 
-    // Standard getters y setters
     public int getNumero() { return numero.get(); }
     public void setNumero(int valor) { this.numero.set(valor); }
 
@@ -55,20 +56,20 @@ public class ItemVenta {
     public void setDescripcion(String valor) { this.descripcion.set(valor); }
 
     public double getPrecio() { return precio.get(); }
-    public void setPrecio(double valor) { 
-        this.precio.set(valor); 
+    public void setPrecio(double valor) {
+        this.precio.set(redondearMoneda(valor));
         recalcularImporte();
     }
 
     public int getCantidad() { return cantidad.get(); }
-    public void setCantidad(int valor) { 
-        this.cantidad.set(valor); 
+    public void setCantidad(int valor) {
+        this.cantidad.set(valor);
         recalcularImporte();
     }
 
     public double getDescuento() { return descuento.get(); }
-    public void setDescuento(double valor) { 
-        this.descuento.set(valor); 
+    public void setDescuento(double valor) {
+        this.descuento.set(redondearMoneda(valor));
         recalcularImporte();
     }
 

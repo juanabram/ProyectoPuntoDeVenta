@@ -13,13 +13,30 @@ import javafx.collections.ObservableList;
 // Manejo del carrito, calculo de totales y cobro de ventas
 public class ServicioVentas {
 
-    private final RepositorioDatos repo = RepositorioDatos.getInstancia();
+    public static final double TASA_IVA = 0.16;
 
+    private final RepositorioDatos repo;
     private final ObservableList<ItemVenta> carrito = FXCollections.observableArrayList();
-    private static final double TASA_IVA = 0.16;
+    private String ultimoTicketGenerado;
+
+    public ServicioVentas() {
+        this(RepositorioDatos.getInstancia());
+    }
+
+    public ServicioVentas(RepositorioDatos repositorio) {
+        this.repo = repositorio;
+    }
 
     public ObservableList<ItemVenta> getCarrito() {
         return carrito;
+    }
+
+    public String getUltimoTicketGenerado() {
+        return ultimoTicketGenerado;
+    }
+
+    private static double redondear2(double valor) {
+        return Math.round(valor * 100.0) / 100.0;
     }
 
     public synchronized String agregarArticulo(String codigo, int cantidad) throws IllegalArgumentException {
@@ -38,7 +55,6 @@ public class ServicioVentas {
             throw new IllegalArgumentException("El producto '" + p.getNombre() + "' se encuentra dado de baja (Inactivo).");
         }
 
-        // Verificar si ya existe en el carrito
         ItemVenta existente = null;
         for (ItemVenta item : carrito) {
             if (item.getCodigo().equalsIgnoreCase(p.getCodigo())) {
@@ -52,7 +68,6 @@ public class ServicioVentas {
             cantidadTotal += existente.getCantidad();
         }
 
-        // Validación de existencias en inventario
         if (cantidadTotal > p.getStock()) {
             throw new IllegalArgumentException("Stock insuficiente para '" + p.getNombre() + "'. Existencias disponibles: " + p.getStock());
         }
@@ -92,11 +107,11 @@ public class ServicioVentas {
         if (montoDescuento < 0) {
             throw new IllegalArgumentException("El descuento no puede ser negativo.");
         }
-        double subtotalBruto = item.getPrecio() * item.getCantidad();
+        double subtotalBruto = redondear2(item.getPrecio() * item.getCantidad());
         if (montoDescuento > subtotalBruto) {
-            throw new IllegalArgumentException("El descuento no puede exceder el importe total del producto ($" + subtotalBruto + ").");
+            throw new IllegalArgumentException("El descuento no puede exceder el importe total del producto ($" + String.format("%.2f", subtotalBruto) + ").");
         }
-        item.setDescuento(montoDescuento);
+        item.setDescuento(redondear2(montoDescuento));
     }
 
     public synchronized void vaciarCarrito() {
@@ -109,7 +124,7 @@ public class ServicioVentas {
         }
     }
 
-    // Cálculos de Totales
+    // Cálculos de Totales con redondeo consistente a 2 decimales
     public int calcularTotalArticulos() {
         int total = 0;
         for (ItemVenta item : carrito) {
@@ -123,7 +138,7 @@ public class ServicioVentas {
         for (ItemVenta item : carrito) {
             sub += (item.getPrecio() * item.getCantidad());
         }
-        return sub;
+        return redondear2(sub);
     }
 
     public double calcularDescuentos() {
@@ -131,41 +146,52 @@ public class ServicioVentas {
         for (ItemVenta item : carrito) {
             desc += item.getDescuento();
         }
-        return desc;
+        return redondear2(desc);
     }
 
     public double calcularIVA() {
-        double baseGravable = Math.max(0.0, calcularSubtotal() - calcularDescuentos());
-        return baseGravable * TASA_IVA;
+        double baseGravable = Math.max(0.0, redondear2(calcularSubtotal() - calcularDescuentos()));
+        return redondear2(baseGravable * TASA_IVA);
     }
 
     public double calcularTotal() {
-        double base = Math.max(0.0, calcularSubtotal() - calcularDescuentos());
-        return base + calcularIVA();
+        double base = Math.max(0.0, redondear2(calcularSubtotal() - calcularDescuentos()));
+        return redondear2(base + calcularIVA());
     }
 
-    // Registra la venta y limpia el carrito
+    // Registra la venta de forma transaccional y limpia el carrito solo si la BD confirma
     public synchronized Venta liquidarVenta(String metodoPago, double pagaCon, boolean imprimirTicket) throws IllegalArgumentException {
         if (carrito.isEmpty()) {
             throw new IllegalArgumentException("El carrito de venta está vacío.");
         }
+        String metodo = (metodoPago != null && !metodoPago.trim().isEmpty()) ? metodoPago.trim() : "Efectivo";
+        double subtotal = calcularSubtotal();
+        double descuentos = calcularDescuentos();
+        double iva = calcularIVA();
         double total = calcularTotal();
-        if ("Efectivo".equalsIgnoreCase(metodoPago) && pagaCon < total) {
-            throw new IllegalArgumentException("El monto recibido ($" + pagaCon + ") es menor al total a pagar ($" + total + ").");
+        double montoRecibido = "Efectivo".equalsIgnoreCase(metodo) ? redondear2(pagaCon) : total;
+
+        if ("Efectivo".equalsIgnoreCase(metodo) && montoRecibido < total) {
+            throw new IllegalArgumentException(
+                String.format("El monto recibido ($%.2f) es menor al total a pagar ($%.2f).", montoRecibido, total));
         }
 
-        double cambio = "Efectivo".equalsIgnoreCase(metodoPago) ? (pagaCon - total) : 0.0;
+        double cambio = "Efectivo".equalsIgnoreCase(metodo) ? redondear2(Math.max(0.0, montoRecibido - total)) : 0.0;
         String folio = repo.siguienteFolioVenta();
 
         List<ItemVenta> copiaItems = new ArrayList<>(carrito);
         Venta venta = new Venta(
             folio, "Cajero Activo", copiaItems,
-            calcularSubtotal(), calcularDescuentos(), calcularIVA(), total,
-            metodoPago != null ? metodoPago : "Efectivo",
-            pagaCon, cambio
+            subtotal, descuentos, iva, total,
+            metodo, montoRecibido, cambio
         );
 
-        repo.registrarVenta(venta);
+        boolean guardada = repo.registrarVenta(venta);
+        if (!guardada) {
+            throw new IllegalStateException("No se pudo registrar la venta en la base de datos. La transacción fue revertida.");
+        }
+
+        ultimoTicketGenerado = imprimirTicket ? generarTextoTicket(venta) : null;
         vaciarCarrito();
         return venta;
     }
@@ -180,6 +206,7 @@ public class ServicioVentas {
             }
         }
         carrito.add(new ItemVenta(carrito.size() + 1, codigo, descripcion, precioUnitario, cant, 0.0));
+        renumerarCarrito();
         return "Servicio agregado: " + descripcion + " (x" + cant + ")";
     }
 
@@ -189,7 +216,7 @@ public class ServicioVentas {
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
         sb.append("========================================\n");
         sb.append("               PAPELERÍA                \n");
-        sb.append("          PUNTO DE VENTA UAT           \n");
+        sb.append("          PUNTO DE VENTA UAT            \n");
         sb.append("        TAMPICO, TAMAULIPAS, MÉXICO     \n");
         sb.append("========================================\n");
         sb.append("Folio Ticket: ").append(v.getFolio()).append("\n");

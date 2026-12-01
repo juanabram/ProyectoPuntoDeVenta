@@ -18,19 +18,53 @@ public class MovimientoInventario {
     private final StringProperty estadoAlerta = new SimpleStringProperty();
     private final StringProperty ultimoMovimiento = new SimpleStringProperty();
 
+    private String tipo;
+    private int cantidad;
+    private int existenciasPrevias;
+    private String motivo;
     private LocalDateTime fechaHora;
+
     private static final DateTimeFormatter FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     public MovimientoInventario(String codigo, String producto, String categoria,
                                 int existencias, int stockMinimo, String tipoMovimiento) {
+        this(codigo, producto, categoria, inferirTipo(tipoMovimiento), 0, existencias, existencias,
+            stockMinimo, tipoMovimiento, LocalDateTime.now());
+    }
+
+    public MovimientoInventario(String codigo, String producto, String categoria,
+                                String tipo, int cantidad, int existenciasPrevias,
+                                int existenciasResultantes, int stockMinimo,
+                                String motivo, LocalDateTime fechaHora) {
         this.codigo.set(codigo);
         this.producto.set(producto);
         this.categoria.set(categoria);
-        this.existencias.set(existencias);
+        this.tipo = (tipo != null && !tipo.trim().isEmpty()) ? tipo.trim() : inferirTipo(motivo);
+        this.cantidad = Math.max(0, cantidad);
+        this.existenciasPrevias = Math.max(0, existenciasPrevias);
+        this.existencias.set(existenciasResultantes);
         this.stockMinimo.set(stockMinimo);
-        this.fechaHora = LocalDateTime.now();
+        this.motivo = (motivo != null && !motivo.trim().isEmpty()) ? motivo.trim() : this.tipo;
+        this.fechaHora = (fechaHora != null) ? fechaHora : LocalDateTime.now();
         actualizarAlerta();
-        this.ultimoMovimiento.set(tipoMovimiento + " (" + fechaHora.format(FORMATO) + ")");
+        this.ultimoMovimiento.set(formatearResumenMovimiento(this.tipo, this.motivo, this.fechaHora));
+    }
+
+    private static String inferirTipo(String detalle) {
+        if (detalle == null) return "Ajuste";
+        String lower = detalle.trim().toLowerCase();
+        if (lower.startsWith("entrada")) return "Entrada";
+        if (lower.startsWith("salida")) return "Salida";
+        return "Ajuste";
+    }
+
+    private static String formatearResumenMovimiento(String tipo, String motivo, LocalDateTime fechaHora) {
+        String base = (motivo != null && !motivo.trim().isEmpty()) ? motivo.trim() : tipo;
+        if (tipo != null && !tipo.isEmpty() && !base.toLowerCase().startsWith(tipo.toLowerCase())
+                && !"Consulta Existencias".equalsIgnoreCase(base)) {
+            base = tipo + ": " + base;
+        }
+        return base + " (" + fechaHora.format(FORMATO) + ")";
     }
 
     public void actualizarAlerta() {
@@ -63,14 +97,14 @@ public class MovimientoInventario {
     public void setCategoria(String val) { this.categoria.set(val); }
 
     public int getExistencias() { return existencias.get(); }
-    public void setExistencias(int val) { 
-        this.existencias.set(val); 
+    public void setExistencias(int val) {
+        this.existencias.set(val);
         actualizarAlerta();
     }
 
     public int getStockMinimo() { return stockMinimo.get(); }
-    public void setStockMinimo(int val) { 
-        this.stockMinimo.set(val); 
+    public void setStockMinimo(int val) {
+        this.stockMinimo.set(val);
         actualizarAlerta();
     }
 
@@ -80,5 +114,18 @@ public class MovimientoInventario {
     public String getUltimoMovimiento() { return ultimoMovimiento.get(); }
     public void setUltimoMovimiento(String val) { this.ultimoMovimiento.set(val); }
 
+    public String getTipo() { return tipo; }
+    public void setTipo(String tipo) { this.tipo = tipo; }
+
+    public int getCantidad() { return cantidad; }
+    public void setCantidad(int cantidad) { this.cantidad = Math.max(0, cantidad); }
+
+    public int getExistenciasPrevias() { return existenciasPrevias; }
+    public void setExistenciasPrevias(int existenciasPrevias) { this.existenciasPrevias = Math.max(0, existenciasPrevias); }
+
+    public String getMotivo() { return motivo; }
+    public void setMotivo(String motivo) { this.motivo = motivo; }
+
     public LocalDateTime getFechaHora() { return fechaHora; }
+    public void setFechaHora(LocalDateTime fechaHora) { this.fechaHora = fechaHora; }
 }

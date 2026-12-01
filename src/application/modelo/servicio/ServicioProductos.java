@@ -1,5 +1,8 @@
 package application.modelo.servicio;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -7,31 +10,52 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+
+import javax.imageio.ImageIO;
+
 import application.modelo.Categoria;
 import application.modelo.Producto;
 import application.modelo.Subcategoria;
 import application.modelo.datos.RepositorioDatos;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
+import javafx.scene.control.TableView;
 
-// Administracion del catalogo de productos, categorias, subcategorias e imagenes
+// Administracion optimizada del catalogo (FilteredList/SortedList sin copias y redimension de imagenes)
 public class ServicioProductos {
 
     private static final List<String> EXTENSIONES_IMAGEN = Arrays.asList(".png", ".jpg", ".jpeg", ".webp");
+    private static final int MAX_DIMENSION_IMAGEN = 400;
+    private static final long MAX_BYTES_COPIA_DIRECTA = 80L * 1024L;
 
-    private final RepositorioDatos repo = RepositorioDatos.getInstancia();
-    private final ObservableList<Producto> listaProductos = FXCollections.observableArrayList();
+    private final RepositorioDatos repo;
+    private final ObservableList<Producto> listaProductosBase = FXCollections.observableArrayList();
+    private final FilteredList<Producto> listaProductosFiltrados = new FilteredList<>(listaProductosBase, p -> true);
 
     public ServicioProductos() {
+        this(RepositorioDatos.getInstancia());
+    }
+
+    public ServicioProductos(RepositorioDatos repositorio) {
+        this.repo = repositorio;
         recargarProductos();
     }
 
     public ObservableList<Producto> getListaProductos() {
-        return listaProductos;
+        return listaProductosFiltrados;
+    }
+
+    // Vincula FilteredList + SortedList a la TableView para filtrado sin copias y ordenamiento activo
+    public void vincularTabla(TableView<Producto> tabla) {
+        SortedList<Producto> listaOrdenada = new SortedList<>(listaProductosFiltrados);
+        listaOrdenada.comparatorProperty().bind(tabla.comparatorProperty());
+        tabla.setItems(listaOrdenada);
     }
 
     public void recargarProductos() {
-        listaProductos.setAll(repo.listarTodosProductos());
+        listaProductosBase.setAll(repo.listarTodosProductos());
     }
 
     public void filtrar(String busqueda, String categoria) {
@@ -39,8 +63,31 @@ public class ServicioProductos {
     }
 
     public void filtrar(String busqueda, String categoria, String subcategoria) {
-        List<Producto> res = repo.buscarProductosPorCriterio(busqueda, categoria, subcategoria);
-        listaProductos.setAll(res);
+        String texto = (busqueda != null) ? busqueda.trim().toLowerCase(Locale.ROOT) : "";
+        boolean filtrarCat = categoria != null && !categoria.trim().isEmpty()
+            && !categoria.equalsIgnoreCase("Todas las categorías");
+        boolean filtrarSub = subcategoria != null && !subcategoria.trim().isEmpty()
+            && !subcategoria.equalsIgnoreCase("Todas")
+            && !subcategoria.equalsIgnoreCase("Todas las subcategorías");
+        String catObj = filtrarCat ? categoria.trim() : "";
+        String subObj = filtrarSub ? subcategoria.trim() : "";
+
+        listaProductosFiltrados.setPredicate(producto -> {
+            if (!texto.isEmpty()) {
+                String cod = producto.getCodigo() != null ? producto.getCodigo().toLowerCase(Locale.ROOT) : "";
+                String nom = producto.getNombre() != null ? producto.getNombre().toLowerCase(Locale.ROOT) : "";
+                if (!cod.contains(texto) && !nom.contains(texto)) {
+                    return false;
+                }
+            }
+            if (filtrarCat && (producto.getCategoria() == null || !producto.getCategoria().equalsIgnoreCase(catObj))) {
+                return false;
+            }
+            if (filtrarSub && (producto.getSubcategoria() == null || !producto.getSubcategoria().equalsIgnoreCase(subObj))) {
+                return false;
+            }
+            return true;
+        });
     }
 
     public List<String> obtenerSubcategorias(String categoria) {
@@ -73,7 +120,6 @@ public class ServicioProductos {
         if (stock < 0 || stockMinimo < 0) {
             throw new IllegalArgumentException("Las cantidades de stock no pueden ser negativas.");
         }
-
         if (repo.buscarProductoPorCodigo(codigo.trim()) != null) {
             throw new IllegalArgumentException("Ya existe un producto registrado con el código '" + codigo + "'.");
         }
@@ -87,21 +133,23 @@ public class ServicioProductos {
         );
         nuevo.setImagen(imagen != null && !imagen.trim().isEmpty() ? imagen.trim() : "default.png");
 
-        repo.insertarProducto(nuevo);
-        recargarProductos();
+        if (!repo.insertarProducto(nuevo)) {
+            throw new IllegalStateException("No se pudo guardar el producto en la base de datos.");
+        }
+        listaProductosBase.add(nuevo);
     }
 
-    public void modificarProducto(Producto p, String nuevoNombre, String nuevaCategoria, String nuevaSubcategoria,
+    public void modificarProducto(Producto producto, String nuevoNombre, String nuevaCategoria, String nuevaSubcategoria,
                                   double nuevoPrecio, int nuevoStock, int nuevoStockMinimo) throws IllegalArgumentException {
-        if (p == null) return;
-        modificarProducto(p, nuevoNombre, nuevaCategoria, nuevaSubcategoria,
-            nuevoPrecio, nuevoStock, nuevoStockMinimo, p.getEstado(), p.getImagen());
+        if (producto == null) return;
+        modificarProducto(producto, nuevoNombre, nuevaCategoria, nuevaSubcategoria,
+            nuevoPrecio, nuevoStock, nuevoStockMinimo, producto.getEstado(), producto.getImagen());
     }
 
-    public void modificarProducto(Producto p, String nuevoNombre, String nuevaCategoria, String nuevaSubcategoria,
+    public void modificarProducto(Producto producto, String nuevoNombre, String nuevaCategoria, String nuevaSubcategoria,
                                   double nuevoPrecio, int nuevoStock, int nuevoStockMinimo,
                                   String nuevoEstado, String nuevaImagen) throws IllegalArgumentException {
-        if (p == null) return;
+        if (producto == null) return;
         if (nuevoNombre == null || nuevoNombre.trim().isEmpty()) {
             throw new IllegalArgumentException("El nombre no puede estar vacío.");
         }
@@ -115,38 +163,47 @@ public class ServicioProductos {
             throw new IllegalArgumentException("El stock no puede ser negativo.");
         }
 
-        p.setNombre(nuevoNombre.trim());
-        p.setCategoria(nuevaCategoria.trim());
-        p.setSubcategoria(nuevaSubcategoria != null && !nuevaSubcategoria.trim().isEmpty() ? nuevaSubcategoria.trim() : "General");
-        p.setPrecio(nuevoPrecio);
-        p.setStock(nuevoStock);
-        p.setStockMinimo(nuevoStockMinimo);
-        if (nuevoEstado != null && !nuevoEstado.trim().isEmpty()) {
-            p.setEstado("Inactivo".equalsIgnoreCase(nuevoEstado.trim()) ? "Inactivo" : "Activo");
-        }
-        if (nuevaImagen != null && !nuevaImagen.trim().isEmpty()) {
-            p.setImagen(nuevaImagen.trim());
-        } else if (p.getImagen() == null || p.getImagen().trim().isEmpty()) {
-            p.setImagen("default.png");
+        Producto actualizado = new Producto(
+            producto.getCodigo(),
+            nuevoNombre.trim(),
+            nuevaCategoria.trim(),
+            nuevaSubcategoria != null && !nuevaSubcategoria.trim().isEmpty() ? nuevaSubcategoria.trim() : "General",
+            nuevoPrecio,
+            nuevoStock,
+            nuevoStockMinimo,
+            (nuevoEstado != null && "Inactivo".equalsIgnoreCase(nuevoEstado.trim())) ? "Inactivo" : "Activo"
+        );
+        String imgFinal = (nuevaImagen != null && !nuevaImagen.trim().isEmpty())
+            ? nuevaImagen.trim()
+            : (producto.getImagen() != null && !producto.getImagen().trim().isEmpty() ? producto.getImagen().trim() : "default.png");
+        actualizado.setImagen(imgFinal);
+
+        if (!repo.actualizarProducto(actualizado)) {
+            throw new IllegalStateException("No se pudo actualizar el producto en la base de datos.");
         }
 
-        repo.actualizarProducto(p);
-        recargarProductos();
+        producto.setNombre(actualizado.getNombre());
+        producto.setCategoria(actualizado.getCategoria());
+        producto.setSubcategoria(actualizado.getSubcategoria());
+        producto.setPrecio(actualizado.getPrecio());
+        producto.setStock(actualizado.getStock());
+        producto.setStockMinimo(actualizado.getStockMinimo());
+        producto.setEstado(actualizado.getEstado());
+        producto.setImagen(actualizado.getImagen());
     }
 
-    public void reactivarProducto(Producto p) {
-        if (p != null) {
-            p.setEstado("Activo");
-            repo.actualizarProducto(p);
-            recargarProductos();
-        }
+    public void reactivarProducto(Producto producto) {
+        if (producto == null) return;
+        modificarProducto(producto, producto.getNombre(), producto.getCategoria(), producto.getSubcategoria(),
+            producto.getPrecio(), producto.getStock(), producto.getStockMinimo(), "Activo", producto.getImagen());
     }
 
-    public void darBajaLogica(Producto p) {
-        if (p != null) {
-            repo.bajaLogicaProducto(p.getCodigo());
-            recargarProductos();
+    public void darBajaLogica(Producto producto) {
+        if (producto == null) return;
+        if (!repo.bajaLogicaProducto(producto.getCodigo())) {
+            throw new IllegalStateException("No se pudo aplicar la baja lógica en la base de datos.");
         }
+        producto.setEstado("Inactivo");
     }
 
     // Categorias y subcategorias
@@ -189,10 +246,10 @@ public class ServicioProductos {
         repo.eliminarSubcategoria(idSubcategoria);
     }
 
-    // Asignacion y copiado real de imagenes de producto
+    // Asignacion, redimensionamiento automatico (max 400x400 px) y persistencia de imagenes
 
-    public String asignarImagenProducto(Producto p, File archivoOrigen) throws IllegalArgumentException, IOException {
-        if (p == null) {
+    public String asignarImagenProducto(Producto producto, File archivoOrigen) throws IllegalArgumentException, IOException {
+        if (producto == null) {
             throw new IllegalArgumentException("Debe seleccionar un producto válido.");
         }
         if (archivoOrigen == null || !archivoOrigen.exists() || !archivoOrigen.isFile()) {
@@ -206,7 +263,7 @@ public class ServicioProductos {
             throw new IllegalArgumentException("Formato no compatible (" + ext + "). Use .png, .jpg, .jpeg o .webp.");
         }
 
-        String codigoLimpio = p.getCodigo().trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+        String codigoLimpio = producto.getCodigo().trim().replaceAll("[^a-zA-Z0-9._-]", "_");
         String nombreDestino = codigoLimpio + ext;
 
         File carpetaImagenes = new File("imagenes");
@@ -214,10 +271,51 @@ public class ServicioProductos {
             carpetaImagenes.mkdirs();
         }
         File archivoDestino = new File(carpetaImagenes, nombreDestino);
-        Files.copy(archivoOrigen.toPath(), archivoDestino.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        guardarImagenOptimizada(archivoOrigen, archivoDestino, ext);
 
-        repo.actualizarImagenProducto(p.getCodigo(), nombreDestino);
-        recargarProductos();
+        if (!repo.actualizarImagenProducto(producto.getCodigo(), nombreDestino)) {
+            throw new IllegalStateException("No se pudo actualizar la ruta de imagen en la base de datos.");
+        }
+        producto.setImagen(nombreDestino);
         return nombreDestino;
+    }
+
+    private void guardarImagenOptimizada(File origen, File destino, String ext) throws IOException {
+        if (".webp".equals(ext)) {
+            Files.copy(origen.toPath(), destino.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return;
+        }
+        BufferedImage original = ImageIO.read(origen);
+        if (original == null) {
+            Files.copy(origen.toPath(), destino.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return;
+        }
+
+        int ancho = original.getWidth();
+        int alto = original.getHeight();
+        if (ancho <= MAX_DIMENSION_IMAGEN && alto <= MAX_DIMENSION_IMAGEN && origen.length() <= MAX_BYTES_COPIA_DIRECTA) {
+            Files.copy(origen.toPath(), destino.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return;
+        }
+
+        double escala = Math.min((double) MAX_DIMENSION_IMAGEN / ancho, (double) MAX_DIMENSION_IMAGEN / alto);
+        escala = Math.min(1.0, escala);
+        int nuevoAncho = Math.max(1, (int) Math.round(ancho * escala));
+        int nuevoAlto = Math.max(1, (int) Math.round(alto * escala));
+
+        boolean esPng = ".png".equals(ext);
+        int tipoImagen = esPng ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+        BufferedImage redimensionada = new BufferedImage(nuevoAncho, nuevoAlto, tipoImagen);
+        Graphics2D g2d = redimensionada.createGraphics();
+        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2d.drawImage(original, 0, 0, nuevoAncho, nuevoAlto, null);
+        g2d.dispose();
+
+        String formato = esPng ? "png" : "jpg";
+        if (!ImageIO.write(redimensionada, formato, destino)) {
+            Files.copy(origen.toPath(), destino.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }

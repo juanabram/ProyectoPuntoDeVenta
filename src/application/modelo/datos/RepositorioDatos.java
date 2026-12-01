@@ -36,9 +36,11 @@ public class RepositorioDatos {
     private final Map<String, Producto> productosMap = new LinkedHashMap<>();
     private final Map<String, Venta> ventasMap = new LinkedHashMap<>();
     private final Map<String, Devolucion> devolucionesMap = new LinkedHashMap<>();
+    private final Map<String, List<Devolucion>> devolucionesPorVenta = new HashMap<>();
     private final List<Categoria> categoriasList = new ArrayList<>();
     private final List<Subcategoria> subcategoriasList = new ArrayList<>();
     private final List<MovimientoInventario> movimientosList = new ArrayList<>();
+    private final Map<String, String> ultimoMovimientoPorCodigo = new HashMap<>();
     private int contadorFolioVenta = 1001;
     private int contadorFolioDevolucion = 501;
 
@@ -103,7 +105,7 @@ public class RepositorioDatos {
         ArrayList<String[]> datosDetalleDevoluciones = bd.consultar("DetalleDevoluciones ORDER BY Id",
             "FolioDevolucion, Codigo, Descripcion, Precio, CantidadComprada, CantidadDevuelta", "");
         ArrayList<String[]> datosMovimientos = bd.consultar("MovimientosInventario ORDER BY Id",
-            "Codigo, Producto, ExistenciasResultantes, Motivo, FechaHora", "");
+            "Codigo, Producto, Tipo, Cantidad, ExistenciasPrevias, ExistenciasResultantes, Motivo, FechaHora", "");
 
         try {
             cargarCategoriasYSubcategoriasEnMemoria(datosCategorias, datosSubcategorias);
@@ -151,19 +153,29 @@ public class RepositorioDatos {
                 dev.setTotalReembolso(decimal(d[5]));
                 dev.setItems(itemsPorDevolucion.getOrDefault(d[0], new ArrayList<>()));
                 devolucionesMap.put(dev.getFolioDevolucion(), dev);
+                if (dev.getFolioVentaOriginal() != null) {
+                    devolucionesPorVenta
+                        .computeIfAbsent(dev.getFolioVentaOriginal().trim().toUpperCase(Locale.ROOT), k -> new ArrayList<>())
+                        .add(dev);
+                }
                 contadorFolioDevolucion = Math.max(contadorFolioDevolucion, numeroFolio(d[0], "DEV-") + 1);
             }
 
             for (String[] d : datosMovimientos) {
                 Producto p = productosMap.get(d[0]);
+                LocalDateTime fechaMov = leerFecha(d[7]);
                 MovimientoInventario m = new MovimientoInventario(
                     d[0], d[1],
                     p != null ? p.getCategoria() : "",
-                    entero(d[2]),
+                    d[2],
+                    entero(d[3]),
+                    entero(d[4]),
+                    entero(d[5]),
                     p != null ? p.getStockMinimo() : 0,
-                    d[3]);
-                m.setUltimoMovimiento(d[3] + " (" + leerFecha(d[4]).format(FORMATO_MOVIMIENTO) + ")");
+                    d[6],
+                    fechaMov);
                 movimientosList.add(m);
+                ultimoMovimientoPorCodigo.put(m.getCodigo(), m.getUltimoMovimiento());
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -368,37 +380,56 @@ public class RepositorioDatos {
     }
 
     public synchronized boolean insertarProducto(Producto p) {
-        if (p == null) return false;
-        productosMap.put(p.getCodigo(), p);
-
+        if (p == null || p.getCodigo() == null || p.getCodigo().trim().isEmpty()) return false;
         BaseDatos bd = obtenerBaseDatos();
         if (bd.existe("Productos", "Codigo = " + texto(p.getCodigo()))) {
             return actualizarProducto(p);
         }
-        bd.insertar("Productos",
+        String img = p.getImagen() != null && !p.getImagen().trim().isEmpty() ? p.getImagen().trim() : "default.png";
+        boolean ok = bd.insertar("Productos",
             "Codigo, Nombre, Categoria, Subcategoria, Precio, Stock, StockMinimo, Estado, Imagen, FechaRegistro",
             new String[]{
                 p.getCodigo(), p.getNombre(), p.getCategoria(), p.getSubcategoria(),
                 importe(p.getPrecio()), String.valueOf(p.getStock()), String.valueOf(p.getStockMinimo()),
-                p.getEstado(), p.getImagen() != null ? p.getImagen() : "default.png", fecha(LocalDateTime.now())
+                p.getEstado(), img, fecha(LocalDateTime.now())
             });
-        return true;
+        if (ok) {
+            sincronizarProductoEnCache(p, img);
+        }
+        return ok;
     }
 
     public synchronized boolean actualizarProducto(Producto p) {
-        if (p == null) return false;
-        boolean enMemoria = productosMap.containsKey(p.getCodigo());
-        if (enMemoria) productosMap.put(p.getCodigo(), p);
-
+        if (p == null || p.getCodigo() == null) return false;
         String img = p.getImagen() != null && !p.getImagen().trim().isEmpty() ? p.getImagen().trim() : "default.png";
-        obtenerBaseDatos().modificarVarios("Productos",
+        boolean ok = obtenerBaseDatos().modificarVarios("Productos",
             new String[]{ "Nombre", "Categoria", "Subcategoria", "Precio", "Stock", "StockMinimo", "Estado", "Imagen" },
             new String[]{
                 p.getNombre(), p.getCategoria(), p.getSubcategoria(), importe(p.getPrecio()),
                 String.valueOf(p.getStock()), String.valueOf(p.getStockMinimo()), p.getEstado(), img
             },
             "Codigo = " + texto(p.getCodigo()));
-        return enMemoria;
+        if (ok) {
+            sincronizarProductoEnCache(p, img);
+        }
+        return ok;
+    }
+
+    private void sincronizarProductoEnCache(Producto p, String img) {
+        Producto existente = productosMap.get(p.getCodigo());
+        if (existente != null && existente != p) {
+            existente.setNombre(p.getNombre());
+            existente.setCategoria(p.getCategoria());
+            existente.setSubcategoria(p.getSubcategoria());
+            existente.setPrecio(p.getPrecio());
+            existente.setStock(p.getStock());
+            existente.setStockMinimo(p.getStockMinimo());
+            existente.setEstado(p.getEstado());
+            existente.setImagen(img);
+        } else {
+            p.setImagen(img);
+            productosMap.put(p.getCodigo(), p);
+        }
     }
 
     public synchronized boolean actualizarImagenProducto(String codigo, String nombreArchivoImagen) {
@@ -406,31 +437,34 @@ public class RepositorioDatos {
         String clave = codigo.trim();
         String img = (nombreArchivoImagen != null && !nombreArchivoImagen.trim().isEmpty())
             ? nombreArchivoImagen.trim() : "default.png";
-        Producto p = productosMap.get(clave);
-        if (p != null) p.setImagen(img);
-
-        obtenerBaseDatos().modificar("Productos", "Imagen", img, "Codigo = " + texto(clave));
-        return p != null;
+        boolean ok = obtenerBaseDatos().modificar("Productos", "Imagen", img, "Codigo = " + texto(clave));
+        if (ok) {
+            Producto p = productosMap.get(clave);
+            if (p != null) p.setImagen(img);
+        }
+        return ok;
     }
 
     public synchronized boolean actualizarStock(String codigo, int nuevoStock) {
-        if (codigo == null) return false;
+        if (codigo == null || codigo.trim().isEmpty()) return false;
         String clave = codigo.trim();
-        Producto p = productosMap.get(clave);
-        if (p != null) p.setStock(nuevoStock);
-
-        obtenerBaseDatos().modificar("Productos", "Stock", String.valueOf(nuevoStock), "Codigo = " + texto(clave));
-        return p != null;
+        boolean ok = obtenerBaseDatos().modificar("Productos", "Stock", String.valueOf(nuevoStock), "Codigo = " + texto(clave));
+        if (ok) {
+            Producto p = productosMap.get(clave);
+            if (p != null) p.setStock(nuevoStock);
+        }
+        return ok;
     }
 
     public synchronized boolean bajaLogicaProducto(String codigo) {
-        if (codigo == null) return false;
+        if (codigo == null || codigo.trim().isEmpty()) return false;
         String clave = codigo.trim();
-        Producto p = productosMap.get(clave);
-        if (p != null) p.setEstado("Inactivo");
-
-        obtenerBaseDatos().modificar("Productos", "Estado", "Inactivo", "Codigo = " + texto(clave));
-        return p != null;
+        boolean ok = obtenerBaseDatos().modificar("Productos", "Estado", "Inactivo", "Codigo = " + texto(clave));
+        if (ok) {
+            Producto p = productosMap.get(clave);
+            if (p != null) p.setEstado("Inactivo");
+        }
+        return ok;
     }
 
     // Ventas
@@ -440,65 +474,84 @@ public class RepositorioDatos {
     }
 
     public synchronized boolean registrarVenta(Venta v) {
-        if (v == null) return false;
-        Map<String, Integer> stockPrevio = new HashMap<>();
-        for (ItemVenta item : v.getItems()) {
-            Producto p = productosMap.get(item.getCodigo());
-            if (p != null && !stockPrevio.containsKey(p.getCodigo())) {
-                stockPrevio.put(p.getCodigo(), p.getStock());
-            }
-        }
+        if (v == null || v.getItems() == null || v.getItems().isEmpty()) return false;
 
-        ventasMap.put(v.getFolio(), v);
-        for (ItemVenta item : v.getItems()) {
-            Producto p = productosMap.get(item.getCodigo());
-            if (p != null) {
-                int nuevo = Math.max(0, p.getStock() - item.getCantidad());
-                p.setStock(nuevo);
-                movimientosList.add(new MovimientoInventario(p.getCodigo(), p.getNombre(), p.getCategoria(),
-                    nuevo, p.getStockMinimo(), "Salida por Venta (" + v.getFolio() + ")"));
-            }
-        }
-
+        Map<String, Integer> stockSimulado = new HashMap<>();
+        List<MovimientoInventario> nuevosMovimientos = new ArrayList<>();
         String fechaVenta = fecha(v.getFechaHora());
         BaseDatos bd = obtenerBaseDatos();
+
         bd.iniciarTransaccion();
         try {
-            bd.insertar("Ventas", "Folio, FechaHora, Cajero, Subtotal, Descuento, Iva, Total, MetodoPago, PagaCon, Cambio",
+            boolean okVenta = bd.insertar("Ventas",
+                "Folio, FechaHora, Cajero, Subtotal, Descuento, Iva, Total, MetodoPago, PagaCon, Cambio",
                 new String[]{
                     v.getFolio(), fechaVenta, v.getCajero(),
                     importe(v.getSubtotal()), importe(v.getDescuentoTotal()), importe(v.getIva()),
                     importe(v.getTotal()), v.getMetodoPago(), importe(v.getPagaCon()), importe(v.getCambio())
                 });
+            if (!okVenta) {
+                throw new IllegalStateException("No se pudo insertar el encabezado de venta " + v.getFolio());
+            }
 
             for (ItemVenta item : v.getItems()) {
-                bd.insertar("DetalleVentas", "Folio, NumeroItem, Codigo, Descripcion, Precio, Cantidad, Descuento, Importe",
+                boolean okDetalle = bd.insertar("DetalleVentas",
+                    "Folio, NumeroItem, Codigo, Descripcion, Precio, Cantidad, Descuento, Importe",
                     new String[]{
                         v.getFolio(), String.valueOf(item.getNumero()), item.getCodigo(), item.getDescripcion(),
                         importe(item.getPrecio()), String.valueOf(item.getCantidad()),
                         importe(item.getDescuento()), importe(item.getImporte())
                     });
+                if (!okDetalle) {
+                    throw new IllegalStateException("No se pudo insertar el detalle de venta para " + item.getCodigo());
+                }
 
                 Producto p = productosMap.get(item.getCodigo());
                 if (p != null) {
-                    int previo = stockPrevio.getOrDefault(p.getCodigo(), p.getStock() + item.getCantidad());
+                    int previo = stockSimulado.getOrDefault(p.getCodigo(), p.getStock());
                     int resultante = Math.max(0, previo - item.getCantidad());
-                    stockPrevio.put(p.getCodigo(), resultante);
+                    stockSimulado.put(p.getCodigo(), resultante);
 
-                    bd.modificar("Productos", "Stock", String.valueOf(p.getStock()), "Codigo = " + texto(p.getCodigo()));
-                    bd.insertar("MovimientosInventario",
+                    boolean okStock = bd.modificar("Productos", "Stock", String.valueOf(resultante),
+                        "Codigo = " + texto(p.getCodigo()));
+                    if (!okStock) {
+                        throw new IllegalStateException("No se pudo actualizar stock para " + p.getCodigo());
+                    }
+
+                    String motivoMov = "Salida por Venta (" + v.getFolio() + ")";
+                    boolean okMov = bd.insertar("MovimientosInventario",
                         "Codigo, Producto, Tipo, Cantidad, ExistenciasPrevias, ExistenciasResultantes, Motivo, FechaHora",
                         new String[]{
                             p.getCodigo(), p.getNombre(), "Salida", String.valueOf(item.getCantidad()),
                             String.valueOf(previo), String.valueOf(resultante),
-                            "Salida por Venta (" + v.getFolio() + ")", fechaVenta
+                            motivoMov, fechaVenta
                         });
+                    if (!okMov) {
+                        throw new IllegalStateException("No se pudo registrar movimiento de inventario para " + p.getCodigo());
+                    }
+
+                    nuevosMovimientos.add(new MovimientoInventario(
+                        p.getCodigo(), p.getNombre(), p.getCategoria(),
+                        "Salida", item.getCantidad(), previo, resultante,
+                        p.getStockMinimo(), motivoMov, v.getFechaHora()));
                 }
             }
             bd.confirmarTransaccion();
         } catch (Exception e) {
             bd.revertirTransaccion();
-            System.err.println("[ERROR] Error en transacción de venta: " + e.getMessage());
+            System.err.println("[ERROR] Error en transacción de venta (revertida): " + e.getMessage());
+            return false;
+        }
+
+        // Actualizar caché en memoria únicamente tras confirmar la transacción en BD
+        ventasMap.put(v.getFolio(), v);
+        for (Map.Entry<String, Integer> entry : stockSimulado.entrySet()) {
+            Producto p = productosMap.get(entry.getKey());
+            if (p != null) p.setStock(entry.getValue());
+        }
+        for (MovimientoInventario mov : nuevosMovimientos) {
+            movimientosList.add(mov);
+            ultimoMovimientoPorCodigo.put(mov.getCodigo(), mov.getUltimoMovimiento());
         }
         return true;
     }
@@ -523,36 +576,91 @@ public class RepositorioDatos {
 
     public synchronized boolean registrarMovimiento(MovimientoInventario mov) {
         if (mov == null) return false;
-        movimientosList.add(mov);
+        String tipo = (mov.getTipo() != null && !mov.getTipo().trim().isEmpty()) ? mov.getTipo().trim() : "Ajuste";
+        String motivo = (mov.getMotivo() != null && !mov.getMotivo().trim().isEmpty())
+            ? mov.getMotivo().trim()
+            : (mov.getUltimoMovimiento() != null ? mov.getUltimoMovimiento() : tipo);
 
-        String detalle = mov.getUltimoMovimiento() != null ? mov.getUltimoMovimiento() : "Ajuste";
-        String tipo = "Ajuste";
-        if (detalle.toLowerCase().startsWith("entrada")) tipo = "Entrada";
-        else if (detalle.toLowerCase().startsWith("salida")) tipo = "Salida";
-
-        obtenerBaseDatos().insertar("MovimientosInventario",
+        boolean ok = obtenerBaseDatos().insertar("MovimientosInventario",
             "Codigo, Producto, Tipo, Cantidad, ExistenciasPrevias, ExistenciasResultantes, Motivo, FechaHora",
             new String[]{
                 mov.getCodigo(), mov.getProducto(), tipo,
-                String.valueOf(mov.getExistencias()), String.valueOf(mov.getExistencias()),
-                String.valueOf(mov.getExistencias()), detalle, fecha(mov.getFechaHora())
+                String.valueOf(mov.getCantidad()), String.valueOf(mov.getExistenciasPrevias()),
+                String.valueOf(mov.getExistencias()), motivo, fecha(mov.getFechaHora())
             });
+        if (ok) {
+            movimientosList.add(mov);
+            ultimoMovimientoPorCodigo.put(mov.getCodigo(), mov.getUltimoMovimiento());
+        }
+        return ok;
+    }
+
+    // Actualiza stock y registra movimiento de forma atomica dentro de una transaccion
+    public synchronized boolean aplicarMovimientoStock(String codigo, String tipo, int cantidad,
+                                                       int nuevoStock, String motivo) {
+        if (codigo == null || codigo.trim().isEmpty()) return false;
+        String clave = codigo.trim();
+        Producto p = productosMap.get(clave);
+        if (p == null) return false;
+
+        int previo = p.getStock();
+        LocalDateTime ahora = LocalDateTime.now();
+        String tipoLimpio = (tipo != null && !tipo.trim().isEmpty()) ? tipo.trim() : "Ajuste";
+        String motivoLimpio = (motivo != null && !motivo.trim().isEmpty()) ? motivo.trim() : tipoLimpio;
+        int cantidadReal = Math.max(0, cantidad);
+
+        BaseDatos bd = obtenerBaseDatos();
+        bd.iniciarTransaccion();
+        try {
+            boolean okStock = bd.modificar("Productos", "Stock", String.valueOf(nuevoStock),
+                "Codigo = " + texto(clave));
+            if (!okStock) {
+                throw new IllegalStateException("No se pudo actualizar existencias de " + clave);
+            }
+            boolean okMov = bd.insertar("MovimientosInventario",
+                "Codigo, Producto, Tipo, Cantidad, ExistenciasPrevias, ExistenciasResultantes, Motivo, FechaHora",
+                new String[]{
+                    p.getCodigo(), p.getNombre(), tipoLimpio,
+                    String.valueOf(cantidadReal), String.valueOf(previo),
+                    String.valueOf(nuevoStock), motivoLimpio, fecha(ahora)
+                });
+            if (!okMov) {
+                throw new IllegalStateException("No se pudo registrar movimiento de inventario para " + clave);
+            }
+            bd.confirmarTransaccion();
+        } catch (Exception e) {
+            bd.revertirTransaccion();
+            System.err.println("[ERROR] Error en movimiento de inventario (revertido): " + e.getMessage());
+            return false;
+        }
+
+        p.setStock(nuevoStock);
+        MovimientoInventario mov = new MovimientoInventario(
+            p.getCodigo(), p.getNombre(), p.getCategoria(),
+            tipoLimpio, cantidadReal, previo, nuevoStock,
+            p.getStockMinimo(), motivoLimpio, ahora);
+        movimientosList.add(mov);
+        ultimoMovimientoPorCodigo.put(mov.getCodigo(), mov.getUltimoMovimiento());
         return true;
     }
 
     public synchronized List<MovimientoInventario> listarExistencias() {
-        Map<String, String> ultimos = new HashMap<>();
-        for (MovimientoInventario m : movimientosList) {
-            ultimos.put(m.getCodigo(), m.getUltimoMovimiento());
+        List<MovimientoInventario> resultado = new ArrayList<>(productosMap.size());
+        for (Producto p : productosMap.values()) {
+            String ultimo = ultimoMovimientoPorCodigo.get(p.getCodigo());
+            MovimientoInventario item = new MovimientoInventario(
+                p.getCodigo(), p.getNombre(), p.getCategoria(),
+                p.getStock(), p.getStockMinimo(),
+                ultimo != null ? ultimo : "Consulta Existencias");
+            if (ultimo != null) item.setUltimoMovimiento(ultimo);
+            resultado.add(item);
         }
-        return listarTodosProductos().stream()
-            .map(p -> {
-                String ultimo = ultimos.getOrDefault(p.getCodigo(), "Consulta Existencias");
-                MovimientoInventario item = new MovimientoInventario(p.getCodigo(), p.getNombre(), p.getCategoria(),
-                    p.getStock(), p.getStockMinimo(), ultimo);
-                if (ultimos.containsKey(p.getCodigo())) item.setUltimoMovimiento(ultimo);
-                return item;
-            })
+        return resultado;
+    }
+
+    public synchronized List<MovimientoInventario> listarStockNormal() {
+        return listarExistencias().stream()
+            .filter(m -> m.getExistencias() > m.getStockMinimo())
             .collect(Collectors.toList());
     }
 
@@ -573,67 +681,90 @@ public class RepositorioDatos {
     }
 
     public synchronized boolean registrarDevolucion(Devolucion dev) {
-        if (dev == null) return false;
-        Map<String, Integer> stockPrevio = new HashMap<>();
-        for (ItemDevolucion item : dev.getItems()) {
-            Producto p = productosMap.get(item.getCodigo());
-            if (p != null && !stockPrevio.containsKey(p.getCodigo())) {
-                stockPrevio.put(p.getCodigo(), p.getStock());
-            }
-        }
+        if (dev == null || dev.getItems() == null || dev.getItems().isEmpty()) return false;
 
-        devolucionesMap.put(dev.getFolioDevolucion(), dev);
-        if (dev.isReintegrarInventario()) {
-            for (ItemDevolucion item : dev.getItems()) {
-                Producto p = productosMap.get(item.getCodigo());
-                if (p != null) {
-                    int nuevo = p.getStock() + item.getCantDevolver();
-                    p.setStock(nuevo);
-                    movimientosList.add(new MovimientoInventario(p.getCodigo(), p.getNombre(), p.getCategoria(),
-                        nuevo, p.getStockMinimo(), "Entrada por Devolución (" + dev.getFolioDevolucion() + ")"));
-                }
-            }
-        }
-
+        Map<String, Integer> stockSimulado = new HashMap<>();
+        List<MovimientoInventario> nuevosMovimientos = new ArrayList<>();
         String fechaDev = fecha(dev.getFechaHora());
         BaseDatos bd = obtenerBaseDatos();
+
         bd.iniciarTransaccion();
         try {
-            bd.insertar("Devoluciones", "FolioDevolucion, FolioVenta, FechaHora, Motivo, ReintegrarStock, TotalReembolso",
+            boolean okDev = bd.insertar("Devoluciones",
+                "FolioDevolucion, FolioVenta, FechaHora, Motivo, ReintegrarStock, TotalReembolso",
                 new String[]{
                     dev.getFolioDevolucion(), dev.getFolioVentaOriginal(), fechaDev,
                     dev.getMotivo(), dev.isReintegrarInventario() ? "Si" : "No", importe(dev.getTotalReembolso())
                 });
+            if (!okDev) {
+                throw new IllegalStateException("No se pudo insertar el encabezado de devolución " + dev.getFolioDevolucion());
+            }
 
             for (ItemDevolucion item : dev.getItems()) {
-                bd.insertar("DetalleDevoluciones",
+                boolean okDet = bd.insertar("DetalleDevoluciones",
                     "FolioDevolucion, Codigo, Descripcion, Precio, CantidadComprada, CantidadDevuelta, SubtotalReembolso",
                     new String[]{
                         dev.getFolioDevolucion(), item.getCodigo(), item.getDescripcion(), importe(item.getPrecio()),
                         String.valueOf(item.getCantComprada()), String.valueOf(item.getCantDevolver()),
                         importe(item.getSubtotalReembolso())
                     });
+                if (!okDet) {
+                    throw new IllegalStateException("No se pudo insertar detalle de devolución para " + item.getCodigo());
+                }
 
                 Producto p = productosMap.get(item.getCodigo());
                 if (dev.isReintegrarInventario() && p != null && item.getCantDevolver() > 0) {
-                    int previo = stockPrevio.getOrDefault(p.getCodigo(), p.getStock() - item.getCantDevolver());
+                    int previo = stockSimulado.getOrDefault(p.getCodigo(), p.getStock());
                     int resultante = previo + item.getCantDevolver();
-                    stockPrevio.put(p.getCodigo(), resultante);
+                    stockSimulado.put(p.getCodigo(), resultante);
 
-                    bd.modificar("Productos", "Stock", String.valueOf(p.getStock()), "Codigo = " + texto(p.getCodigo()));
-                    bd.insertar("MovimientosInventario",
+                    boolean okStock = bd.modificar("Productos", "Stock", String.valueOf(resultante),
+                        "Codigo = " + texto(p.getCodigo()));
+                    if (!okStock) {
+                        throw new IllegalStateException("No se pudo reintegrar stock de " + p.getCodigo());
+                    }
+
+                    String motivoMov = "Entrada por Devolución (" + dev.getFolioDevolucion() + ")";
+                    boolean okMov = bd.insertar("MovimientosInventario",
                         "Codigo, Producto, Tipo, Cantidad, ExistenciasPrevias, ExistenciasResultantes, Motivo, FechaHora",
                         new String[]{
                             p.getCodigo(), p.getNombre(), "Entrada", String.valueOf(item.getCantDevolver()),
                             String.valueOf(previo), String.valueOf(resultante),
-                            "Entrada por Devolución (" + dev.getFolioDevolucion() + ")", fechaDev
+                            motivoMov, fechaDev
                         });
+                    if (!okMov) {
+                        throw new IllegalStateException("No se pudo registrar movimiento de devolución para " + p.getCodigo());
+                    }
+
+                    nuevosMovimientos.add(new MovimientoInventario(
+                        p.getCodigo(), p.getNombre(), p.getCategoria(),
+                        "Entrada", item.getCantDevolver(), previo, resultante,
+                        p.getStockMinimo(), motivoMov, dev.getFechaHora()));
                 }
             }
             bd.confirmarTransaccion();
         } catch (Exception e) {
             bd.revertirTransaccion();
-            System.err.println("[ERROR] Error en transacción de devolución: " + e.getMessage());
+            System.err.println("[ERROR] Error en transacción de devolución (revertida): " + e.getMessage());
+            return false;
+        }
+
+        // Actualizar caché en memoria únicamente tras confirmar la transacción en BD
+        devolucionesMap.put(dev.getFolioDevolucion(), dev);
+        if (dev.getFolioVentaOriginal() != null) {
+            devolucionesPorVenta
+                .computeIfAbsent(dev.getFolioVentaOriginal().trim().toUpperCase(Locale.ROOT), k -> new ArrayList<>())
+                .add(dev);
+        }
+        if (dev.isReintegrarInventario()) {
+            for (Map.Entry<String, Integer> entry : stockSimulado.entrySet()) {
+                Producto p = productosMap.get(entry.getKey());
+                if (p != null) p.setStock(entry.getValue());
+            }
+            for (MovimientoInventario mov : nuevosMovimientos) {
+                movimientosList.add(mov);
+                ultimoMovimientoPorCodigo.put(mov.getCodigo(), mov.getUltimoMovimiento());
+            }
         }
         return true;
     }
@@ -645,6 +776,12 @@ public class RepositorioDatos {
 
     public synchronized List<Devolucion> listarDevoluciones() {
         return new ArrayList<>(devolucionesMap.values());
+    }
+
+    public synchronized List<Devolucion> listarDevolucionesPorVenta(String folioVenta) {
+        if (folioVenta == null || folioVenta.trim().isEmpty()) return new ArrayList<>();
+        List<Devolucion> lista = devolucionesPorVenta.get(folioVenta.trim().toUpperCase(Locale.ROOT));
+        return lista != null ? new ArrayList<>(lista) : new ArrayList<>();
     }
 
     public synchronized List<Categoria> obtenerCategorias() {
