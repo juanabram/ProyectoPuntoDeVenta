@@ -1,6 +1,7 @@
 package application.Controlador;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.text.NumberFormat;
 import java.time.LocalDate;
@@ -11,10 +12,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import application.modelo.Categoria;
 import application.modelo.ItemDevolucion;
 import application.modelo.ItemVenta;
 import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
+import application.modelo.Subcategoria;
 import application.modelo.Venta;
 import application.modelo.servicio.ServicioDevoluciones;
 import application.modelo.servicio.ServicioInventario;
@@ -26,10 +29,12 @@ import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -39,6 +44,10 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 
 // Conecta los controles FXML con los servicios del modelo
 public class Controlador {
@@ -195,16 +204,6 @@ public class Controlador {
         ));
         vista.getCmbMetodoPago().getSelectionModel().selectFirst();
 
-        // Pestaña 2: Categorías para el Catálogo
-        vista.getCmbFiltroCategoria().setItems(FXCollections.observableArrayList(
-            "Todas las categorías", "Bebidas", "Lácteos", "Botanas", "Panadería", "Enlatados",
-            "Limpieza", "Higiene Personal", "Farmacia", "Dulcería", "Carnes Frías",
-            "Frutas y Verduras", "Mascotas", "Papelería", "Abarrotes", "Cuidado del Hogar",
-            "Licores y Cervezas", "Congelados", "Cuidado de Bebé", "Despensa General"
-        ));
-        vista.getCmbFiltroCategoria().getSelectionModel().selectFirst();
-        cargarSubcategoriasFiltro(vista.getCmbFiltroCategoria().getValue());
-
         // Pestaña 3: Filtros de Inventario
         vista.getCmbFiltroInventario().setItems(FXCollections.observableArrayList(
             "Todas las existencias", "Solo productos con stock normal", "Solo productos con stock crítico (< 5)"
@@ -230,8 +229,7 @@ public class Controlador {
             "8. Resumen Ejecutivo Mensual"
         ));
         vista.getCmbTipoReporte().getSelectionModel().selectFirst();
-        vista.getCmbCategoriaReporte().setItems(vista.getCmbFiltroCategoria().getItems());
-        vista.getCmbCategoriaReporte().getSelectionModel().selectFirst();
+        recargarCombosCategorias();
 
         // Enlace reactivo para alerta de stock
         vista.getLblAlertaStock().visibleProperty().bind(vista.getLblAlertaStock().textProperty().isNotEmpty());
@@ -494,17 +492,270 @@ public class Controlador {
             });
         });
 
-        vista.getBtnAdministrarCategorias().setOnAction(e -> {
-            mostrarAlerta("Categorías del Sistema", "20 Categorías Obligatorias Activas",
-                "Las 20 categorías comerciales del proyecto están configuradas y vinculadas en la base de datos y memoria:\n" +
-                "Bebidas, Lácteos, Botanas, Panadería, Enlatados, Limpieza, Higiene Personal, Farmacia, Dulcería, Carnes Frías, " +
-                "Frutas y Verduras, Mascotas, Papelería, Abarrotes, Cuidado del Hogar, Licores y Cervezas, Congelados, Cuidado de Bebé, Despensa General.", AlertType.INFORMATION);
+        vista.getBtnAdministrarCategorias().setOnAction(e -> mostrarDialogoCategorias());
+
+        vista.getBtnAdministrarImagenes().setOnAction(e -> asignarImagenAProductoSeleccionado());
+    }
+
+    // Recarga combos de categorias de Catalogo y Reportes desde BD
+    private void recargarCombosCategorias() {
+        List<String> opciones = new ArrayList<>();
+        opciones.add("Todas las categorías");
+        opciones.addAll(servicioProductos.obtenerNombresCategorias());
+
+        String selFiltro = vista.getCmbFiltroCategoria().getValue();
+        vista.getCmbFiltroCategoria().setItems(FXCollections.observableArrayList(opciones));
+        if (selFiltro != null && opciones.contains(selFiltro)) {
+            vista.getCmbFiltroCategoria().setValue(selFiltro);
+        } else {
+            vista.getCmbFiltroCategoria().getSelectionModel().selectFirst();
+        }
+        cargarSubcategoriasFiltro(vista.getCmbFiltroCategoria().getValue());
+
+        if (vista.getCmbCategoriaReporte() != null) {
+            String selRep = vista.getCmbCategoriaReporte().getValue();
+            vista.getCmbCategoriaReporte().setItems(FXCollections.observableArrayList(opciones));
+            if (selRep != null && opciones.contains(selRep)) {
+                vista.getCmbCategoriaReporte().setValue(selRep);
+            } else {
+                vista.getCmbCategoriaReporte().getSelectionModel().selectFirst();
+            }
+        }
+    }
+
+    // Dialogo CRUD real para administrar Categorias y Subcategorias
+    private void mostrarDialogoCategorias() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Administrar Categorías y Subcategorías");
+        dialog.setHeaderText("Gestión real del catálogo de Papelería (persistente en Access)");
+
+        ListView<Categoria> lvCategorias = new ListView<>();
+        lvCategorias.setPrefSize(250, 290);
+        Label lblDescCategoria = new Label("Descripción: —");
+        lblDescCategoria.setWrapText(true);
+        lblDescCategoria.setMaxWidth(250);
+
+        Button btnCatNueva = new Button("Nueva");
+        Button btnCatRenombrar = new Button("Renombrar");
+        Button btnCatEliminar = new Button("Eliminar");
+        HBox botonesCat = new HBox(8, btnCatNueva, btnCatRenombrar, btnCatEliminar);
+        VBox panelCats = new VBox(8, new Label("Categorías:"), lvCategorias, lblDescCategoria, botonesCat);
+        HBox.setHgrow(panelCats, Priority.ALWAYS);
+
+        ListView<Subcategoria> lvSubcategorias = new ListView<>();
+        lvSubcategorias.setPrefSize(250, 290);
+        Label lblPadreSub = new Label("Subcategorías de: —");
+        lblPadreSub.setMaxWidth(250);
+
+        Button btnSubNueva = new Button("Nueva");
+        Button btnSubRenombrar = new Button("Renombrar");
+        Button btnSubEliminar = new Button("Eliminar");
+        HBox botonesSub = new HBox(8, btnSubNueva, btnSubRenombrar, btnSubEliminar);
+        VBox panelSubs = new VBox(8, lblPadreSub, lvSubcategorias, botonesSub);
+        HBox.setHgrow(panelSubs, Priority.ALWAYS);
+
+        Runnable refrescarSubcats = () -> {
+            Categoria sel = lvCategorias.getSelectionModel().getSelectedItem();
+            if (sel == null) {
+                lblDescCategoria.setText("Descripción: —");
+                lblPadreSub.setText("Subcategorías: (seleccione categoría)");
+                lvSubcategorias.getItems().clear();
+            } else {
+                lblDescCategoria.setText("Descripción: " + (sel.getDescripcion() != null && !sel.getDescripcion().isEmpty() ? sel.getDescripcion() : "—"));
+                lblPadreSub.setText("Subcategorías de: " + sel.getNombre());
+                lvSubcategorias.setItems(FXCollections.observableArrayList(
+                    servicioProductos.obtenerSubcategoriasPorCategoria(sel.getId())
+                ));
+                if (!lvSubcategorias.getItems().isEmpty()) {
+                    lvSubcategorias.getSelectionModel().selectFirst();
+                }
+            }
+        };
+
+        Runnable refrescarCats = () -> {
+            Categoria previa = lvCategorias.getSelectionModel().getSelectedItem();
+            int idPrevio = previa != null ? previa.getId() : -1;
+            List<Categoria> todas = servicioProductos.obtenerCategorias();
+            lvCategorias.setItems(FXCollections.observableArrayList(todas));
+            if (!todas.isEmpty()) {
+                Categoria coincidencia = todas.stream().filter(c -> c.getId() == idPrevio).findFirst().orElse(todas.get(0));
+                lvCategorias.getSelectionModel().select(coincidencia);
+            }
+            refrescarSubcats.run();
+        };
+
+        lvCategorias.getSelectionModel().selectedItemProperty().addListener((obs, oldV, newV) -> refrescarSubcats.run());
+        refrescarCats.run();
+
+        btnCatNueva.setOnAction(ev -> {
+            TextInputDialog inNom = new TextInputDialog();
+            inNom.setTitle("Nueva Categoría");
+            inNom.setHeaderText("Registrar categoría de papelería");
+            inNom.setContentText("Nombre:");
+            inNom.showAndWait().ifPresent(nom -> {
+                TextInputDialog inDesc = new TextInputDialog("Categoría de " + nom.trim());
+                inDesc.setTitle("Nueva Categoría");
+                inDesc.setHeaderText("Descripción de '" + nom.trim() + "'");
+                inDesc.setContentText("Descripción:");
+                String desc = inDesc.showAndWait().orElse("Categoría de " + nom.trim());
+                try {
+                    servicioProductos.crearCategoria(nom, desc);
+                    refrescarCats.run();
+                    lvCategorias.getItems().stream()
+                        .filter(c -> c.getNombre().equalsIgnoreCase(nom.trim()))
+                        .findFirst()
+                        .ifPresent(c -> lvCategorias.getSelectionModel().select(c));
+                } catch (IllegalArgumentException ex) {
+                    mostrarAlerta("Categorías", "No se pudo crear", ex.getMessage(), AlertType.WARNING);
+                }
+            });
         });
 
-        vista.getBtnAdministrarImagenes().setOnAction(e -> {
-            mostrarAlerta("Gestor Multimedia", "Asignación de Imágenes",
-                "Directorio de recursos multimedia preparado en application/vista/imagenes/\nCada producto enlaza su imagen por código de barras.", AlertType.INFORMATION);
+        btnCatRenombrar.setOnAction(ev -> {
+            Categoria sel = lvCategorias.getSelectionModel().getSelectedItem();
+            if (sel == null) {
+                mostrarAlerta("Categorías", "Selección Requerida", "Seleccione una categoría.", AlertType.WARNING);
+                return;
+            }
+            TextInputDialog inNom = new TextInputDialog(sel.getNombre());
+            inNom.setTitle("Renombrar Categoría");
+            inNom.setHeaderText("Editar categoría: " + sel.getNombre());
+            inNom.setContentText("Nuevo nombre:");
+            inNom.showAndWait().ifPresent(nom -> {
+                TextInputDialog inDesc = new TextInputDialog(sel.getDescripcion());
+                inDesc.setTitle("Descripción de Categoría");
+                inDesc.setHeaderText("Actualizar descripción de '" + nom.trim() + "'");
+                inDesc.setContentText("Descripción:");
+                String desc = inDesc.showAndWait().orElse(sel.getDescripcion());
+                try {
+                    servicioProductos.editarCategoria(sel.getId(), nom, desc);
+                    refrescarCats.run();
+                } catch (IllegalArgumentException ex) {
+                    mostrarAlerta("Categorías", "No se pudo actualizar", ex.getMessage(), AlertType.WARNING);
+                }
+            });
         });
+
+        btnCatEliminar.setOnAction(ev -> {
+            Categoria sel = lvCategorias.getSelectionModel().getSelectedItem();
+            if (sel == null) {
+                mostrarAlerta("Categorías", "Selección Requerida", "Seleccione una categoría para eliminar.", AlertType.WARNING);
+                return;
+            }
+            Alert conf = new Alert(AlertType.CONFIRMATION,
+                "¿Eliminar la categoría '" + sel.getNombre() + "' y sus subcategorías?",
+                ButtonType.YES, ButtonType.NO);
+            conf.setTitle("Eliminar Categoría");
+            conf.setHeaderText(null);
+            conf.showAndWait().ifPresent(resp -> {
+                if (resp == ButtonType.YES) {
+                    try {
+                        servicioProductos.eliminarCategoria(sel.getId());
+                        refrescarCats.run();
+                    } catch (IllegalArgumentException ex) {
+                        mostrarAlerta("Categorías", "No se puede eliminar", ex.getMessage(), AlertType.WARNING);
+                    }
+                }
+            });
+        });
+
+        btnSubNueva.setOnAction(ev -> {
+            Categoria catSel = lvCategorias.getSelectionModel().getSelectedItem();
+            if (catSel == null) {
+                mostrarAlerta("Subcategorías", "Selección Requerida", "Seleccione primero una categoría.", AlertType.WARNING);
+                return;
+            }
+            TextInputDialog inSub = new TextInputDialog();
+            inSub.setTitle("Nueva Subcategoría");
+            inSub.setHeaderText("Agregar subcategoría a: " + catSel.getNombre());
+            inSub.setContentText("Nombre:");
+            inSub.showAndWait().ifPresent(nom -> {
+                try {
+                    servicioProductos.crearSubcategoria(catSel.getId(), nom);
+                    refrescarSubcats.run();
+                } catch (IllegalArgumentException ex) {
+                    mostrarAlerta("Subcategorías", "No se pudo crear", ex.getMessage(), AlertType.WARNING);
+                }
+            });
+        });
+
+        btnSubRenombrar.setOnAction(ev -> {
+            Subcategoria subSel = lvSubcategorias.getSelectionModel().getSelectedItem();
+            if (subSel == null) {
+                mostrarAlerta("Subcategorías", "Selección Requerida", "Seleccione una subcategoría para renombrar.", AlertType.WARNING);
+                return;
+            }
+            TextInputDialog inSub = new TextInputDialog(subSel.getNombre());
+            inSub.setTitle("Renombrar Subcategoría");
+            inSub.setHeaderText("Editar subcategoría: " + subSel.getNombre());
+            inSub.setContentText("Nuevo nombre:");
+            inSub.showAndWait().ifPresent(nom -> {
+                try {
+                    servicioProductos.editarSubcategoria(subSel.getId(), nom);
+                    refrescarSubcats.run();
+                } catch (IllegalArgumentException ex) {
+                    mostrarAlerta("Subcategorías", "No se pudo renombrar", ex.getMessage(), AlertType.WARNING);
+                }
+            });
+        });
+
+        btnSubEliminar.setOnAction(ev -> {
+            Subcategoria subSel = lvSubcategorias.getSelectionModel().getSelectedItem();
+            if (subSel == null) {
+                mostrarAlerta("Subcategorías", "Selección Requerida", "Seleccione una subcategoría para eliminar.", AlertType.WARNING);
+                return;
+            }
+            Alert conf = new Alert(AlertType.CONFIRMATION,
+                "¿Eliminar la subcategoría '" + subSel.getNombre() + "'?",
+                ButtonType.YES, ButtonType.NO);
+            conf.setTitle("Eliminar Subcategoría");
+            conf.setHeaderText(null);
+            conf.showAndWait().ifPresent(resp -> {
+                if (resp == ButtonType.YES) {
+                    servicioProductos.eliminarSubcategoria(subSel.getId());
+                    refrescarSubcats.run();
+                }
+            });
+        });
+
+        HBox contenedor = new HBox(16, panelCats, panelSubs);
+        contenedor.setPadding(new Insets(12));
+        dialog.getDialogPane().setContent(contenedor);
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        dialog.showAndWait();
+
+        recargarCombosCategorias();
+        aplicarFiltroCatalogo(false);
+        vista.getTblCatalogoProductos().refresh();
+        vista.getLblMensajeEstado().setText("Catálogo de categorías y subcategorías actualizado.");
+    }
+
+    // Asignacion real de imagen para el producto seleccionado
+    private void asignarImagenAProductoSeleccionado() {
+        Producto sel = (Producto) vista.getTblCatalogoProductos().getSelectionModel().getSelectedItem();
+        if (sel == null) {
+            mostrarAlerta("Gestor de Imágenes", "Selección Requerida",
+                "Seleccione un producto del catálogo para asignarle una imagen.", AlertType.WARNING);
+            return;
+        }
+
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Seleccionar imagen para " + sel.getNombre());
+        chooser.getExtensionFilters().add(
+            new FileChooser.ExtensionFilter("Imágenes (*.png, *.jpg, *.jpeg)", "*.png", "*.jpg", "*.jpeg")
+        );
+        File archivoElegido = chooser.showOpenDialog(vista.getBtnAdministrarImagenes().getScene().getWindow());
+        if (archivoElegido == null) return;
+
+        try {
+            String nombreGuardado = servicioProductos.asignarImagenProducto(sel, archivoElegido);
+            vista.getTblCatalogoProductos().refresh();
+            vista.getTblCatalogoProductos().getSelectionModel().select(sel);
+            actualizarVistaPreviaProducto(sel);
+            vista.getLblMensajeEstado().setText("Imagen '" + nombreGuardado + "' asignada a " + sel.getCodigo() + ".");
+        } catch (IllegalArgumentException | IOException ex) {
+            mostrarAlerta("Error de Imagen", "No se pudo asignar la imagen", ex.getMessage(), AlertType.ERROR);
+        }
     }
 
     // Dialogo para alta o edicion de producto
@@ -516,37 +767,99 @@ public class Controlador {
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(10);
-        grid.setPadding(new Insets(20, 150, 10, 10));
+        grid.setPadding(new Insets(20, 60, 10, 10));
 
         TextField txtCod = new TextField();
-        txtCod.setPromptText("Ej. 7501000123456");
+        txtCod.setPromptText("Ej. PAP-0021");
         TextField txtNom = new TextField();
         txtNom.setPromptText("Descripción completa");
-        ComboBox<String> cmbCat = new ComboBox<>(vista.getCmbFiltroCategoria().getItems());
-        cmbCat.getSelectionModel().select(1);
-        TextField txtSubcat = new TextField("General");
+
+        List<String> categoriasDisponibles = servicioProductos.obtenerNombresCategorias();
+        ComboBox<String> cmbCat = new ComboBox<>(FXCollections.observableArrayList(categoriasDisponibles));
+        cmbCat.setPrefWidth(240);
+
+        ComboBox<String> cmbSubcat = new ComboBox<>();
+        cmbSubcat.setEditable(true);
+        cmbSubcat.setPrefWidth(240);
+
+        Runnable actualizarSubcats = () -> {
+            String catActual = cmbCat.getValue();
+            List<String> subs = servicioProductos.obtenerSubcategorias(catActual);
+            cmbSubcat.setItems(FXCollections.observableArrayList(subs));
+            if (!subs.isEmpty()) {
+                cmbSubcat.getSelectionModel().selectFirst();
+                cmbSubcat.getEditor().setText(subs.get(0));
+            } else {
+                cmbSubcat.setValue("General");
+                cmbSubcat.getEditor().setText("General");
+            }
+        };
+
+        cmbCat.valueProperty().addListener((obs, oldV, newV) -> actualizarSubcats.run());
+
         TextField txtPrecio = new TextField("0.00");
         TextField txtStock = new TextField("10");
         TextField txtMin = new TextField("5");
 
-        if (existente != null) {
+        String imagenInicial = (existente != null && existente.getImagen() != null && !existente.getImagen().trim().isEmpty())
+            ? existente.getImagen().trim() : "default.png";
+        TextField txtImagen = new TextField(imagenInicial);
+        txtImagen.setEditable(false);
+        File[] archivoImagenElegido = { null };
+        Button btnElegirImg = new Button("Seleccionar imagen...");
+        btnElegirImg.setOnAction(ev -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Seleccionar imagen del producto");
+            chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Imágenes (*.png, *.jpg, *.jpeg)", "*.png", "*.jpg", "*.jpeg")
+            );
+            File elegido = chooser.showOpenDialog(btnElegirImg.getScene().getWindow());
+            if (elegido != null) {
+                archivoImagenElegido[0] = elegido;
+                txtImagen.setText(elegido.getName());
+            }
+        });
+        HBox hImagen = new HBox(8, txtImagen, btnElegirImg);
+        HBox.setHgrow(txtImagen, Priority.ALWAYS);
+
+        ComboBox<String> cmbEstado = new ComboBox<>(FXCollections.observableArrayList("Activo", "Inactivo"));
+        cmbEstado.setPrefWidth(240);
+
+        if (existente == null) {
+            if (!categoriasDisponibles.isEmpty()) {
+                cmbCat.getSelectionModel().selectFirst();
+            }
+            actualizarSubcats.run();
+        } else {
             txtCod.setText(existente.getCodigo());
             txtCod.setEditable(false);
             txtNom.setText(existente.getNombre());
+            if (existente.getCategoria() != null && !categoriasDisponibles.contains(existente.getCategoria())) {
+                cmbCat.getItems().add(existente.getCategoria());
+            }
             cmbCat.setValue(existente.getCategoria());
-            txtSubcat.setText(existente.getSubcategoria());
+            actualizarSubcats.run();
+            if (existente.getSubcategoria() != null && !existente.getSubcategoria().trim().isEmpty()) {
+                cmbSubcat.setValue(existente.getSubcategoria());
+                cmbSubcat.getEditor().setText(existente.getSubcategoria());
+            }
             txtPrecio.setText(String.valueOf(existente.getPrecio()));
             txtStock.setText(String.valueOf(existente.getStock()));
             txtMin.setText(String.valueOf(existente.getStockMinimo()));
+            cmbEstado.setValue("Inactivo".equalsIgnoreCase(existente.getEstado()) ? "Inactivo" : "Activo");
         }
 
         grid.add(new Label("Código:"), 0, 0); grid.add(txtCod, 1, 0);
         grid.add(new Label("Nombre:"), 0, 1); grid.add(txtNom, 1, 1);
         grid.add(new Label("Categoría:"), 0, 2); grid.add(cmbCat, 1, 2);
-        grid.add(new Label("Subcategoría:"), 0, 3); grid.add(txtSubcat, 1, 3);
+        grid.add(new Label("Subcategoría:"), 0, 3); grid.add(cmbSubcat, 1, 3);
         grid.add(new Label("Precio ($):"), 0, 4); grid.add(txtPrecio, 1, 4);
         grid.add(new Label("Stock Inicial:"), 0, 5); grid.add(txtStock, 1, 5);
         grid.add(new Label("Stock Mínimo:"), 0, 6); grid.add(txtMin, 1, 6);
+        grid.add(new Label("Imagen:"), 0, 7); grid.add(hImagen, 1, 7);
+        if (existente != null) {
+            grid.add(new Label("Estado:"), 0, 8); grid.add(cmbEstado, 1, 8);
+        }
 
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -557,20 +870,41 @@ public class Controlador {
                 double precio = Double.parseDouble(txtPrecio.getText().trim());
                 int stock = Integer.parseInt(txtStock.getText().trim());
                 int min = Integer.parseInt(txtMin.getText().trim());
+                String subcatTexto = cmbSubcat.getEditor().getText();
+                String subcat = (subcatTexto != null && !subcatTexto.trim().isEmpty())
+                    ? subcatTexto.trim() : cmbSubcat.getValue();
 
                 if (existente == null) {
-                    servicioProductos.registrarProducto(txtCod.getText(), txtNom.getText(), cmbCat.getValue(), txtSubcat.getText(), precio, stock, min);
+                    servicioProductos.registrarProducto(txtCod.getText(), txtNom.getText(), cmbCat.getValue(),
+                        subcat, precio, stock, min, "default.png");
+                    Producto creado = servicioProductos.buscarPorCodigo(txtCod.getText());
+                    if (creado != null && archivoImagenElegido[0] != null) {
+                        servicioProductos.asignarImagenProducto(creado, archivoImagenElegido[0]);
+                    }
                     vista.getLblMensajeEstado().setText("Nuevo producto registrado con éxito.");
+                    aplicarFiltroCatalogo(false);
+                    Producto selCreado = servicioProductos.buscarPorCodigo(txtCod.getText());
+                    if (selCreado != null) {
+                        vista.getTblCatalogoProductos().getSelectionModel().select(selCreado);
+                        actualizarVistaPreviaProducto(selCreado);
+                    }
                 } else {
-                    servicioProductos.modificarProducto(existente, txtNom.getText(), cmbCat.getValue(), txtSubcat.getText(), precio, stock, min);
+                    servicioProductos.modificarProducto(existente, txtNom.getText(), cmbCat.getValue(),
+                        subcat, precio, stock, min, cmbEstado.getValue(), existente.getImagen());
+                    if (archivoImagenElegido[0] != null) {
+                        servicioProductos.asignarImagenProducto(existente, archivoImagenElegido[0]);
+                    }
+                    aplicarFiltroCatalogo(false);
                     vista.getTblCatalogoProductos().refresh();
+                    vista.getTblCatalogoProductos().getSelectionModel().select(existente);
+                    actualizarVistaPreviaProducto(existente);
                     vista.getLblMensajeEstado().setText("Producto '" + existente.getCodigo() + "' modificado.");
                 }
                 actualizarContadorCatalogo();
                 actualizarAlertaStock();
             } catch (NumberFormatException ex) {
                 mostrarAlerta("Error de Formato", "Valores numéricos incorrectos", "Revise que precio y stock sean números válidos.", AlertType.ERROR);
-            } catch (IllegalArgumentException ex) {
+            } catch (IllegalArgumentException | IOException ex) {
                 mostrarAlerta("Validación", "Error al guardar", ex.getMessage(), AlertType.WARNING);
             }
         }
