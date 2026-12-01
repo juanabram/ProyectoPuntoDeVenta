@@ -1,5 +1,6 @@
 package application.modelo.datos;
 
+import java.sql.Connection;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -57,6 +58,12 @@ public class RepositorioDatos {
             bdActiva = new BaseDatos(conexionActiva.getConexion());
         }
         return bdActiva;
+    }
+
+    // Expone la conexion JDBC activa (Conexion_Access) para JasperReports
+    public synchronized Connection obtenerConexionJDBC() {
+        obtenerBaseDatos();
+        return conexionActiva != null ? conexionActiva.getConexion() : null;
     }
 
     public synchronized void cerrarConexion() {

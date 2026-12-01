@@ -26,7 +26,9 @@ import application.modelo.servicio.ServicioReportes;
 import application.modelo.servicio.ServicioVentas;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
+import net.sf.jasperreports.engine.JasperPrint;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
@@ -60,6 +62,12 @@ public class Controlador {
     private final ServicioInventario servicioInventario = new ServicioInventario();
     private final ServicioDevoluciones servicioDevoluciones = new ServicioDevoluciones();
     private final ServicioReportes servicioReportes = new ServicioReportes();
+
+    // Estado de vista previa JasperReports (100% JavaFX)
+    private JasperPrint ultimoJasperPrint;
+    private int paginaActualReporte = 0;
+    private float zoomReporte = 1.35f;
+    private File ultimoPdfExportado;
 
     private static final NumberFormat FORMATO_MONEDA = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-MX"));
 
@@ -217,16 +225,21 @@ public class Controlador {
         ));
         vista.getCmbMotivoDevolucion().getSelectionModel().selectFirst();
 
-        // Pestaña 5: Tipos de Reportes
+        // Pestaña 5: Tipos de Reportes (13 reportes mínimos obligatorios JasperReports)
         vista.getCmbTipoReporte().setItems(FXCollections.observableArrayList(
             "1. Inventario General",
             "2. Inventario por Categoría",
-            "3. Productos con Bajo Stock (Críticos)",
-            "4. Ventas Diarias",
-            "5. Ventas por Periodo",
-            "6. Productos Más Vendidos",
-            "7. Devoluciones por Periodo",
-            "8. Resumen Ejecutivo Mensual"
+            "3. Inventario por Subcategoría",
+            "4. Productos con Bajo Stock",
+            "5. Ventas Diarias",
+            "6. Ventas por Periodo",
+            "7. Ventas por Categoría",
+            "8. Productos Más Vendidos",
+            "9. Devoluciones por Periodo",
+            "10. Productos Devueltos",
+            "11. Resumen Ejecutivo - Ingresos por Periodo",
+            "12. Resumen Ejecutivo - Comparativo Mensual",
+            "13. Resumen Ejecutivo - Estadísticas Generales"
         ));
         vista.getCmbTipoReporte().getSelectionModel().selectFirst();
         recargarCombosCategorias();
@@ -520,6 +533,7 @@ public class Controlador {
             } else {
                 vista.getCmbCategoriaReporte().getSelectionModel().selectFirst();
             }
+            cargarSubcategoriasReporte(vista.getCmbCategoriaReporte().getValue());
         }
     }
 
@@ -1068,25 +1082,185 @@ public class Controlador {
         });
     }
 
-    // Eventos de Reportes
+    // Eventos de Reportes (JasperReports real + vista previa JavaFX + exportacion PDF)
     private void configurarEventosReportes() {
-        vista.getBtnVistaPreviaReporte().setOnAction(e -> {
-            String rep = vista.getCmbTipoReporte().getValue();
-            LocalDate ini = vista.getDpFechaInicio().getValue();
-            LocalDate fin = vista.getDpFechaFin().getValue();
-            String cat = vista.getCmbCategoriaReporte().getValue();
-
-            String contenido = servicioReportes.generarVistaPrevia(rep, ini, fin, cat);
-            vista.getTxtDetallesReporte().setText(contenido);
-            vista.getLblEstadoReporte().setText("Vista previa generada para: " + rep);
+        vista.getCmbCategoriaReporte().setOnAction(e -> {
+            cargarSubcategoriasReporte(vista.getCmbCategoriaReporte().getValue());
         });
 
-        vista.getBtnExportarPDF().setOnAction(e -> {
-            String rep = vista.getCmbTipoReporte().getValue();
-            mostrarAlerta("Exportación", "Reporte Exportado",
-                "El reporte '" + rep + "' ha sido emitido con formato oficial listo para su integración con JasperReports.", AlertType.INFORMATION);
-            vista.getLblEstadoReporte().setText("Reporte emitido exitosamente.");
+        vista.getBtnVistaPreviaReporte().setOnAction(e -> generarVistaPreviaReporte());
+
+        vista.getBtnPaginaAnterior().setOnAction(e -> {
+            if (ultimoJasperPrint != null && paginaActualReporte > 0) {
+                paginaActualReporte--;
+                mostrarPaginaReporteActual();
+            }
         });
+
+        vista.getBtnPaginaSiguiente().setOnAction(e -> {
+            if (ultimoJasperPrint != null && paginaActualReporte < ultimoJasperPrint.getPages().size() - 1) {
+                paginaActualReporte++;
+                mostrarPaginaReporteActual();
+            }
+        });
+
+        vista.getBtnZoomMenos().setOnAction(e -> {
+            if (ultimoJasperPrint != null && zoomReporte > 0.75f) {
+                zoomReporte = Math.max(0.75f, zoomReporte - 0.2f);
+                mostrarPaginaReporteActual();
+            }
+        });
+
+        vista.getBtnZoomMas().setOnAction(e -> {
+            if (ultimoJasperPrint != null && zoomReporte < 2.5f) {
+                zoomReporte = Math.min(2.5f, zoomReporte + 0.2f);
+                mostrarPaginaReporteActual();
+            }
+        });
+
+        vista.getBtnExportarPDF().setOnAction(e -> exportarReporteAPDF());
+    }
+
+    private void cargarSubcategoriasReporte(String categoria) {
+        if (vista.getCmbSubcategoriaReporte() == null) return;
+        List<String> opciones = new ArrayList<>();
+        opciones.add("Todas");
+        opciones.addAll(servicioProductos.obtenerSubcategorias(categoria));
+        vista.getCmbSubcategoriaReporte().setItems(FXCollections.observableArrayList(opciones));
+        vista.getCmbSubcategoriaReporte().getSelectionModel().selectFirst();
+    }
+
+    private void generarVistaPreviaReporte() {
+        String rep = vista.getCmbTipoReporte().getValue();
+        LocalDate ini = vista.getDpFechaInicio().getValue();
+        LocalDate fin = vista.getDpFechaFin().getValue();
+        String cat = vista.getCmbCategoriaReporte().getValue();
+        String sub = vista.getCmbSubcategoriaReporte() != null ? vista.getCmbSubcategoriaReporte().getValue() : "Todas";
+
+        vista.getBtnVistaPreviaReporte().setDisable(true);
+        vista.getBtnExportarPDF().setDisable(true);
+        vista.getLblEstadoReporte().setText("Compilando y generando reporte con JasperReports...");
+
+        Task<JasperPrint> tarea = new Task<>() {
+            @Override
+            protected JasperPrint call() throws Exception {
+                return servicioReportes.compilarYLlenar(rep, ini, fin, cat, sub);
+            }
+        };
+
+        tarea.setOnSucceeded(ev -> {
+            ultimoJasperPrint = tarea.getValue();
+            paginaActualReporte = 0;
+            mostrarPaginaReporteActual();
+            vista.getTxtDetallesReporte().setText(
+                servicioReportes.construirResumenDetalles(rep, ini, fin, cat, sub, ultimoJasperPrint, ultimoPdfExportado)
+            );
+            int totalPags = (ultimoJasperPrint != null && ultimoJasperPrint.getPages() != null)
+                ? ultimoJasperPrint.getPages().size() : 0;
+            vista.getLblEstadoReporte().setText("Vista previa lista (" + totalPags + " pág.): " + rep);
+            vista.getBtnVistaPreviaReporte().setDisable(false);
+            vista.getBtnExportarPDF().setDisable(false);
+        });
+
+        tarea.setOnFailed(ev -> {
+            Throwable err = tarea.getException();
+            String msg = err != null ? err.getMessage() : "Error desconocido al generar el reporte.";
+            vista.getLblEstadoReporte().setText("Error al generar reporte.");
+            vista.getTxtDetallesReporte().setText("Error en JasperReports:\n" + msg);
+            mostrarAlerta("Error de Reporte", "No se pudo compilar o llenar el reporte", msg, AlertType.ERROR);
+            vista.getBtnVistaPreviaReporte().setDisable(false);
+            vista.getBtnExportarPDF().setDisable(false);
+        });
+
+        Thread hilo = new Thread(tarea, "jasper-preview");
+        hilo.setDaemon(true);
+        hilo.start();
+    }
+
+    private void mostrarPaginaReporteActual() {
+        if (ultimoJasperPrint == null || ultimoJasperPrint.getPages() == null || ultimoJasperPrint.getPages().isEmpty()) {
+            vista.getImgVistaPreviaReporte().setImage(null);
+            vista.getLblPaginacionReporte().setText("Página 0 de 0");
+            vista.getBtnPaginaAnterior().setDisable(true);
+            vista.getBtnPaginaSiguiente().setDisable(true);
+            vista.getBtnZoomMenos().setDisable(true);
+            vista.getBtnZoomMas().setDisable(true);
+            return;
+        }
+        int totalPags = ultimoJasperPrint.getPages().size();
+        paginaActualReporte = Math.max(0, Math.min(paginaActualReporte, totalPags - 1));
+        try {
+            Image imgPagina = servicioReportes.renderizarPaginaJavaFX(ultimoJasperPrint, paginaActualReporte, zoomReporte);
+            vista.getImgVistaPreviaReporte().setImage(imgPagina);
+        } catch (Exception ex) {
+            mostrarAlerta("Vista Previa", "Error al renderizar página", ex.getMessage(), AlertType.ERROR);
+        }
+        vista.getLblPaginacionReporte().setText("Página " + (paginaActualReporte + 1) + " de " + totalPags);
+        vista.getBtnPaginaAnterior().setDisable(paginaActualReporte <= 0);
+        vista.getBtnPaginaSiguiente().setDisable(paginaActualReporte >= totalPags - 1);
+        vista.getBtnZoomMenos().setDisable(false);
+        vista.getBtnZoomMas().setDisable(false);
+    }
+
+    private void exportarReporteAPDF() {
+        String rep = vista.getCmbTipoReporte().getValue();
+        LocalDate ini = vista.getDpFechaInicio().getValue();
+        LocalDate fin = vista.getDpFechaFin().getValue();
+        String cat = vista.getCmbCategoriaReporte().getValue();
+        String sub = vista.getCmbSubcategoriaReporte() != null ? vista.getCmbSubcategoriaReporte().getValue() : "Todas";
+
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Exportar Reporte a PDF");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Documento PDF (*.pdf)", "*.pdf"));
+        chooser.setInitialFileName(servicioReportes.sugerirNombrePdf(rep));
+
+        File destino = chooser.showSaveDialog(vista.getBtnExportarPDF().getScene().getWindow());
+        if (destino == null) return;
+        if (!destino.getName().toLowerCase().endsWith(".pdf")) {
+            destino = new File(destino.getParentFile(), destino.getName() + ".pdf");
+        }
+        final File archivoFinal = destino;
+
+        vista.getBtnVistaPreviaReporte().setDisable(true);
+        vista.getBtnExportarPDF().setDisable(true);
+        vista.getLblEstadoReporte().setText("Exportando PDF con JasperReports...");
+
+        Task<JasperPrint> tarea = new Task<>() {
+            @Override
+            protected JasperPrint call() throws Exception {
+                JasperPrint print = servicioReportes.compilarYLlenar(rep, ini, fin, cat, sub);
+                servicioReportes.exportarAPDF(print, archivoFinal);
+                return print;
+            }
+        };
+
+        tarea.setOnSucceeded(ev -> {
+            ultimoJasperPrint = tarea.getValue();
+            ultimoPdfExportado = archivoFinal;
+            paginaActualReporte = 0;
+            mostrarPaginaReporteActual();
+            vista.getTxtDetallesReporte().setText(
+                servicioReportes.construirResumenDetalles(rep, ini, fin, cat, sub, ultimoJasperPrint, ultimoPdfExportado)
+            );
+            vista.getLblEstadoReporte().setText("PDF exportado: " + archivoFinal.getName());
+            mostrarAlerta("Exportación Exitosa", "Reporte PDF generado con JasperReports",
+                "Archivo guardado en:\n" + archivoFinal.getAbsolutePath(), AlertType.INFORMATION);
+            vista.getBtnVistaPreviaReporte().setDisable(false);
+            vista.getBtnExportarPDF().setDisable(false);
+        });
+
+        tarea.setOnFailed(ev -> {
+            Throwable err = tarea.getException();
+            String msg = err != null ? err.getMessage() : "Error desconocido al exportar PDF.";
+            vista.getLblEstadoReporte().setText("Error al exportar PDF.");
+            mostrarAlerta("Error de Exportación", "No se pudo exportar el PDF", msg, AlertType.ERROR);
+            vista.getBtnVistaPreviaReporte().setDisable(false);
+            vista.getBtnExportarPDF().setDisable(false);
+        });
+
+        Thread hilo = new Thread(tarea, "jasper-export-pdf");
+        hilo.setDaemon(true);
+        hilo.start();
     }
 
     private void recalcularTotalesVenta() {

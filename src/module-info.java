@@ -5,6 +5,10 @@ module ProyectoPuntoDeVenta {
 	requires javafx.base;
 	
 	requires java.sql;
+	requires java.desktop;
+	requires java.xml;
+	requires java.naming;
+	requires jasperreports;
 	
 	exports application.Application;
 	exports application.modelo;

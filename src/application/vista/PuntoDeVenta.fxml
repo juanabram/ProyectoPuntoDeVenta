@@ -9,8 +9,10 @@
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
 <?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TableColumn?>
@@ -402,33 +404,35 @@
           <!-- ================= PESTAÑA 5: REPORTES (JASPERREPORTS) ================= -->
           <Tab fx:id="tabReportes" text="Reportes">
             <content>
-              <VBox spacing="12.0">
+              <VBox spacing="10.0">
                  <padding>
-                    <Insets bottom="14.0" left="14.0" right="14.0" top="14.0" />
+                    <Insets bottom="12.0" left="14.0" right="14.0" top="12.0" />
                  </padding>
                  <children>
-                    <Label text="Reportes del Sistema">
+                    <Label text="Reportes del Sistema (JasperReports)">
                        <font>
                           <Font name="System Bold" size="14.0" />
                        </font>
                     </Label>
                     
-                    <GridPane hgap="12.0" vgap="12.0">
+                    <GridPane hgap="12.0" vgap="8.0">
                       <columnConstraints>
-                        <ColumnConstraints hgrow="NEVER" minWidth="130.0" />
+                        <ColumnConstraints hgrow="NEVER" minWidth="115.0" />
                         <ColumnConstraints hgrow="ALWAYS" minWidth="200.0" />
+                        <ColumnConstraints hgrow="NEVER" minWidth="105.0" />
+                        <ColumnConstraints hgrow="ALWAYS" minWidth="180.0" />
                       </columnConstraints>
                       <rowConstraints>
-                        <RowConstraints minHeight="10.0" prefHeight="32.0" vgrow="SOMETIMES" />
-                        <RowConstraints minHeight="10.0" prefHeight="32.0" vgrow="SOMETIMES" />
-                        <RowConstraints minHeight="10.0" prefHeight="32.0" vgrow="SOMETIMES" />
+                        <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+                        <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
+                        <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
                       </rowConstraints>
                        <children>
                           <Label text="Reporte:" />
-                          <ComboBox fx:id="cmbTipoReporte" maxWidth="Infinity" promptText="Seleccione el reporte requerido..." GridPane.columnIndex="1" />
+                          <ComboBox fx:id="cmbTipoReporte" maxWidth="Infinity" promptText="Seleccione el reporte requerido..." GridPane.columnIndex="1" GridPane.columnSpan="3" />
                           
                           <Label text="Rango:" GridPane.rowIndex="1" />
-                          <HBox alignment="CENTER_LEFT" spacing="10.0" GridPane.columnIndex="1" GridPane.rowIndex="1">
+                          <HBox alignment="CENTER_LEFT" spacing="10.0" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="1">
                              <children>
                                 <Label text="Desde:" />
                                 <DatePicker fx:id="dpFechaInicio" promptText="Fecha Inicial" />
@@ -439,26 +443,49 @@
                           
                           <Label text="Categoría:" GridPane.rowIndex="2" />
                           <ComboBox fx:id="cmbCategoriaReporte" maxWidth="Infinity" promptText="Todas las categorías" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                          
+                          <Label text="Subcategoría:" GridPane.columnIndex="2" GridPane.rowIndex="2" />
+                          <ComboBox fx:id="cmbSubcategoriaReporte" maxWidth="Infinity" promptText="Todas" GridPane.columnIndex="3" GridPane.rowIndex="2" />
                        </children>
                     </GridPane>
                     
                     <Separator />
                     
-                    <HBox alignment="CENTER_LEFT" spacing="12.0">
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
                        <children>
-                          <Button fx:id="btnVistaPreviaReporte" minHeight="34.0" mnemonicParsing="false" styleClass="btn-secondary" text="Vista Previa" />
-                          <Button fx:id="btnExportarPDF" minHeight="34.0" mnemonicParsing="false" styleClass="btn-accent" text="Exportar PDF" />
+                          <Button fx:id="btnVistaPreviaReporte" minHeight="32.0" mnemonicParsing="false" styleClass="btn-secondary" text="Vista Previa" />
+                          <Button fx:id="btnExportarPDF" minHeight="32.0" mnemonicParsing="false" styleClass="btn-accent" text="Exportar PDF" />
+                          <Separator orientation="VERTICAL" />
+                          <Button fx:id="btnPaginaAnterior" disable="true" mnemonicParsing="false" styleClass="btn-secondary" text="◀ Anterior" />
+                          <Label fx:id="lblPaginacionReporte" text="Página 0 de 0" />
+                          <Button fx:id="btnPaginaSiguiente" disable="true" mnemonicParsing="false" styleClass="btn-secondary" text="Siguiente ▶" />
+                          <Separator orientation="VERTICAL" />
+                          <Button fx:id="btnZoomMenos" disable="true" mnemonicParsing="false" styleClass="btn-secondary" text="−" />
+                          <Button fx:id="btnZoomMas" disable="true" mnemonicParsing="false" styleClass="btn-secondary" text="+" />
                           <Region HBox.hgrow="ALWAYS" />
                           <Label fx:id="lblEstadoReporte" text="Reporte listo para ser generado." />
                        </children>
                     </HBox>
                     
-                    <!-- Previsualización / Información del Reporte -->
-                    <TitledPane animated="false" collapsible="false" text="Detalles del Reporte" VBox.vgrow="ALWAYS">
-                       <content>
-                          <TextArea fx:id="txtDetallesReporte" editable="false" prefRowCount="8" promptText="Los detalles del reporte y parámetros JDBC aparecerán aquí..." wrapText="true" />
-                       </content>
-                    </TitledPane>
+                    <!-- Vista Previa Real en JavaFX + Detalles Técnicos -->
+                    <SplitPane dividerPositions="0.68" VBox.vgrow="ALWAYS">
+                       <items>
+                          <ScrollPane fitToWidth="true" style="-fx-background-color: #E2E8F0;">
+                             <content>
+                                <StackPane alignment="TOP_CENTER" style="-fx-padding: 14; -fx-background-color: #E2E8F0;">
+                                   <children>
+                                      <ImageView fx:id="imgVistaPreviaReporte" pickOnBounds="true" preserveRatio="true" />
+                                   </children>
+                                </StackPane>
+                             </content>
+                          </ScrollPane>
+                          <TitledPane animated="false" collapsible="false" maxHeight="Infinity" text="Detalles del Reporte">
+                             <content>
+                                <TextArea fx:id="txtDetallesReporte" editable="false" prefRowCount="8" promptText="Los detalles del reporte y parámetros JDBC aparecerán aquí..." wrapText="true" />
+                             </content>
+                          </TitledPane>
+                       </items>
+                    </SplitPane>
                  </children>
               </VBox>
             </content>

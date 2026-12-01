@@ -147,8 +147,15 @@ public class VistaControlador {
     @FXML private DatePicker dpFechaInicio;
     @FXML private DatePicker dpFechaFin;
     @FXML private ComboBox<String> cmbCategoriaReporte;
+    @FXML private ComboBox<String> cmbSubcategoriaReporte;
     @FXML private Button btnVistaPreviaReporte;
     @FXML private Button btnExportarPDF;
+    @FXML private Button btnPaginaAnterior;
+    @FXML private Button btnPaginaSiguiente;
+    @FXML private Label lblPaginacionReporte;
+    @FXML private Button btnZoomMenos;
+    @FXML private Button btnZoomMas;
+    @FXML private ImageView imgVistaPreviaReporte;
     @FXML private Label lblEstadoReporte;
     @FXML private TextArea txtDetallesReporte;
 
@@ -279,8 +286,15 @@ public class VistaControlador {
     public DatePicker getDpFechaInicio() { return dpFechaInicio; }
     public DatePicker getDpFechaFin() { return dpFechaFin; }
     public ComboBox<String> getCmbCategoriaReporte() { return cmbCategoriaReporte; }
+    public ComboBox<String> getCmbSubcategoriaReporte() { return cmbSubcategoriaReporte; }
     public Button getBtnVistaPreviaReporte() { return btnVistaPreviaReporte; }
     public Button getBtnExportarPDF() { return btnExportarPDF; }
+    public Button getBtnPaginaAnterior() { return btnPaginaAnterior; }
+    public Button getBtnPaginaSiguiente() { return btnPaginaSiguiente; }
+    public Label getLblPaginacionReporte() { return lblPaginacionReporte; }
+    public Button getBtnZoomMenos() { return btnZoomMenos; }
+    public Button getBtnZoomMas() { return btnZoomMas; }
+    public ImageView getImgVistaPreviaReporte() { return imgVistaPreviaReporte; }
     public Label getLblEstadoReporte() { return lblEstadoReporte; }
     public TextArea getTxtDetallesReporte() { return txtDetallesReporte; }
 
