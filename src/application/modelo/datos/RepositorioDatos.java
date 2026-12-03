@@ -20,10 +20,9 @@ import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
 import application.modelo.Subcategoria;
 import application.modelo.Venta;
-import application.modelo.ia.IFuenteDatosNegocio;
 
 // Acceso centralizado a datos sobre PuntoDeVenta.accdb con cache en memoria
-public class RepositorioDatos implements IFuenteDatosNegocio {
+public class RepositorioDatos {
 
     public static final String ARCHIVO_BD = "PuntoDeVenta.accdb";
     public static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -311,7 +310,6 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
 
     // Productos
 
-    @Override
     public synchronized List<Producto> listarTodosProductos() {
         return new ArrayList<>(productosMap.values());
     }
@@ -328,7 +326,6 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
             .collect(Collectors.toList());
     }
 
-    @Override
     public synchronized Producto buscarProductoPorCodigo(String codigo) {
         if (codigo == null || codigo.trim().isEmpty()) return null;
         return productosMap.get(codigo.trim());
@@ -564,7 +561,6 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
         return ventasMap.get(folio.trim());
     }
 
-    @Override
     public synchronized List<Venta> listarVentas() {
         return new ArrayList<>(ventasMap.values());
     }
@@ -778,7 +774,6 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
         return devolucionesMap.get(folio.trim());
     }
 
-    @Override
     public synchronized List<Devolucion> listarDevoluciones() {
         return new ArrayList<>(devolucionesMap.values());
     }

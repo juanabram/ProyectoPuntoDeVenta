@@ -7,10 +7,9 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Optional;
 
-// Cliente del servidor local de Ollama (por defecto http://localhost:11434) con Qwen 2B (qwen3.5:2b).
-// Configurable con OLLAMA_HOST y OLLAMA_MODEL. Nunca lanza excepciones: si Ollama no esta
-// corriendo o el modelo no esta descargado, devuelve Optional.empty() y se usa el motor local.
-public class ClienteOllama implements IClienteLLM {
+// Cliente local de Ollama (por defecto http://localhost:11434 con qwen3.5:2b).
+// Si Ollama no esta activo o falla, devuelve Optional.empty() para usar el motor local.
+public class ClienteOllama {
 
     public static final String MODELO_DEFECTO = "qwen3.5:2b";
     private static final String HOST_DEFECTO = "http://localhost:11434";
@@ -39,8 +38,7 @@ public class ClienteOllama implements IClienteLLM {
         return (v == null || v.trim().isEmpty()) ? defecto : v.trim();
     }
 
-    // Disponible si el servidor de Ollama responde (resultado en cache unos segundos para no frenar la interfaz)
-    @Override
+    // Verifica si Ollama responde y cachea el resultado unos segundos para no frenar la UI
     public boolean estaDisponible() {
         long ahora = System.currentTimeMillis();
         if (ahora - instantePing < VIGENCIA_PING_MS) return ultimoPing;
@@ -60,20 +58,17 @@ public class ClienteOllama implements IClienteLLM {
         return activo;
     }
 
-    @Override
     public String getProveedor() {
         return "Ollama (" + modelo + ")";
     }
 
-    @Override
     public Optional<String> generar(String instruccionSistema, String mensajeUsuario) {
         if (mensajeUsuario == null || mensajeUsuario.isBlank() || !estaDisponible()) return Optional.empty();
         try {
-            // "think":false evita que Qwen gaste tiempo razonando antes de responder
-            String cuerpo = "{\"model\":" + ClienteLLMHttp.comillas(modelo) + ",\"stream\":false,\"think\":false,"
+            String cuerpo = "{\"model\":" + comillas(modelo) + ",\"stream\":false,\"think\":false,"
                 + "\"options\":{\"temperature\":0.3,\"num_predict\":700,\"num_ctx\":4096},\"messages\":["
-                + "{\"role\":\"system\",\"content\":" + ClienteLLMHttp.comillas(instruccionSistema) + "},"
-                + "{\"role\":\"user\",\"content\":" + ClienteLLMHttp.comillas(mensajeUsuario) + "}]}";
+                + "{\"role\":\"system\",\"content\":" + comillas(instruccionSistema) + "},"
+                + "{\"role\":\"user\",\"content\":" + comillas(mensajeUsuario) + "}]}";
             HttpRequest solicitud = HttpRequest.newBuilder().uri(URI.create(host + "/api/chat"))
                 .timeout(Duration.ofSeconds(120))
                 .header("Content-Type", "application/json")
@@ -84,7 +79,7 @@ public class ClienteOllama implements IClienteLLM {
                     + " (¿falta 'ollama pull " + modelo + "'?); se usa el motor local.");
                 return Optional.empty();
             }
-            String texto = ClienteLLMHttp.extraerContenidoOpenAI(respuesta.body()); // primer "content" = message.content
+            String texto = extraerContenido(respuesta.body());
             return (texto == null || texto.isBlank()) ? Optional.empty() : Optional.of(texto.trim());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -92,6 +87,74 @@ public class ClienteOllama implements IClienteLLM {
         } catch (Exception e) {
             System.err.println("[IA] Sin respuesta de Ollama (" + e.getClass().getSimpleName() + "); se usa el motor local.");
             return Optional.empty();
+        }
+    }
+
+    // Escapado minimo de cadenas JSON
+    private static String comillas(String valor) {
+        String v = valor == null ? "" : valor;
+        StringBuilder sb = new StringBuilder(v.length() + 16).append('"');
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    // Extrae el primer valor de texto del campo "content" en la respuesta de Ollama
+    private static String extraerContenido(String json) {
+        if (json == null) return null;
+        String patron = "\"content\"";
+        int desde = 0;
+        while (true) {
+            int pos = json.indexOf(patron, desde);
+            if (pos < 0) return null;
+            int i = pos + patron.length();
+            while (i < json.length() && Character.isWhitespace(json.charAt(i))) i++;
+            if (i >= json.length() || json.charAt(i) != ':') { desde = pos + patron.length(); continue; }
+            i++;
+            while (i < json.length() && Character.isWhitespace(json.charAt(i))) i++;
+            if (i >= json.length() || json.charAt(i) != '"') { desde = i; continue; }
+            StringBuilder sb = new StringBuilder();
+            i++;
+            while (i < json.length() && json.charAt(i) != '"') {
+                char c = json.charAt(i);
+                if (c == '\\' && i + 1 < json.length()) {
+                    char n = json.charAt(++i);
+                    switch (n) {
+                        case 'n' -> sb.append('\n');
+                        case 'r' -> sb.append('\r');
+                        case 't' -> sb.append('\t');
+                        case 'b' -> sb.append('\b');
+                        case 'f' -> sb.append('\f');
+                        case 'u' -> {
+                            if (i + 4 < json.length()) {
+                                try {
+                                    sb.append((char) Integer.parseInt(json.substring(i + 1, i + 5), 16));
+                                    i += 4;
+                                } catch (NumberFormatException e) {
+                                    sb.append('u');
+                                }
+                            }
+                        }
+                        default -> sb.append(n);
+                    }
+                } else {
+                    sb.append(c);
+                }
+                i++;
+            }
+            return sb.toString();
         }
     }
 }

@@ -23,11 +23,44 @@ import application.modelo.Devolucion;
 import application.modelo.ItemVenta;
 import application.modelo.Producto;
 import application.modelo.Venta;
+import application.modelo.datos.RepositorioDatos;
 
 // Motor inteligente del POS. Analiza las ventas reales (demanda, cesta de compra, KPIs) con estadistica local
 // y, si Ollama esta corriendo (Qwen 2B local), lo usa solo para redactar respuestas en lenguaje natural.
 // Si Ollama no esta activo o falla, responde siempre con el motor local.
-public class ServicioInteligenciaNegocio implements IServicioInteligencia {
+public class ServicioInteligenciaNegocio {
+
+    // Producto sugerido para complementar el carrito actual
+    public record RecomendacionProducto(String codigo, String nombre, double precio, String razon, int confianzaPorcentaje) {
+        public RecomendacionProducto {
+            confianzaPorcentaje = Math.max(0, Math.min(100, confianzaPorcentaje));
+        }
+        public String getCodigo() { return codigo; }
+        public String getNombre() { return nombre; }
+        public double getPrecio() { return precio; }
+        public String getRazon() { return razon; }
+        public int getConfianzaPorcentaje() { return confianzaPorcentaje; }
+    }
+
+    // Resultado del analisis de demanda para un producto: cuanto pedir y con que urgencia
+    public record SugerenciaReabastecimiento(
+            String codigo, String nombre, int stockActual, int stockMinimo,
+            double promedioDiarioVenta, double diasCobertura,
+            int cantidadSugeridaPedido, String prioridad) {
+        public static final String URGENTE = "URGENTE";
+        public static final String PRONTO = "PRONTO";
+        public static final String ESTABLE = "ESTABLE";
+
+        public String getCodigo() { return codigo; }
+        public String getNombre() { return nombre; }
+        public int getStockActual() { return stockActual; }
+        public int getStockMinimo() { return stockMinimo; }
+        public double getPromedioDiarioVenta() { return promedioDiarioVenta; }
+        public double getDiasCobertura() { return diasCobertura; }
+        public int getCantidadSugeridaPedido() { return cantidadSugeridaPedido; }
+        public String getPrioridad() { return prioridad; }
+        public boolean isUrgente() { return URGENTE.equals(prioridad); }
+    }
 
     private static final int VENTANA_DIAS = 30;
     private static final int HORIZONTE_DEFECTO = 14;
@@ -75,28 +108,26 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
             java.util.Arrays.stream(relacionadas).map(ServicioInteligenciaNegocio::normalizar).collect(Collectors.toList()));
     }
 
-    private final IFuenteDatosNegocio fuente;
-    private final IClienteLLM clienteLLM;
+    private final RepositorioDatos fuente;
+    private final ClienteOllama clienteLLM;
 
-    public ServicioInteligenciaNegocio(IFuenteDatosNegocio fuente) {
+    public ServicioInteligenciaNegocio(RepositorioDatos fuente) {
         this(fuente, new ClienteOllama());
     }
 
-    public ServicioInteligenciaNegocio(IFuenteDatosNegocio fuente, IClienteLLM clienteLLM) {
+    public ServicioInteligenciaNegocio(RepositorioDatos fuente, ClienteOllama clienteLLM) {
         this.fuente = fuente;
         this.clienteLLM = clienteLLM;
     }
 
-    @Override
     public String describirModo() {
         return clienteLLM != null && clienteLLM.estaDisponible()
             ? "Modo: IA generativa " + clienteLLM.getProveedor() + " + análisis local (respaldo automático)"
             : "Modo: análisis local (Ollama no detectado; ejecute 'ollama pull " + ClienteOllama.MODELO_DEFECTO + "')";
     }
 
-    // ==================== 1. REABASTECIMIENTO ====================
+    // 1. Reabastecimiento
 
-    @Override
     public List<SugerenciaReabastecimiento> calcularReabastecimientoSugerido(int diasHorizonte) {
         int horizonte = diasHorizonte > 0 ? diasHorizonte : HORIZONTE_DEFECTO;
         List<Venta> ventas = fuente.listarVentas();
@@ -177,9 +208,8 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
         return !CATEGORIA_SERVICIOS.equalsIgnoreCase(p.getCategoria());
     }
 
-    // ==================== 2. RECOMENDACION DE COMPRA ====================
+    // 2. Recomendacion de compra
 
-    @Override
     public List<RecomendacionProducto> recomendarProductosParaCarrito(List<String> codigosEnCarrito) {
         List<RecomendacionProducto> resultado = new ArrayList<>();
         if (codigosEnCarrito == null || codigosEnCarrito.isEmpty()) return resultado;
@@ -278,9 +308,8 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
             && p.getCodigo() != null && !p.getCodigo().toUpperCase(Locale.ROOT).startsWith("SRV-");
     }
 
-    // ==================== 3. RESUMEN EJECUTIVO ====================
+    // 3. Resumen ejecutivo
 
-    @Override
     public String generarResumenEjecutivoInteligente() {
         String local = construirResumenLocal(calcularIndicadores());
         if (clienteLLM == null || !clienteLLM.estaDisponible()) return local;
@@ -374,9 +403,8 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
         return r;
     }
 
-    // ==================== 4. CHAT EMPRESARIAL ====================
+    // 4. Chat empresarial
 
-    @Override
     public String responderConsultaEmpresarial(String preguntaUsuario) {
         String pregunta = preguntaUsuario == null ? "" : preguntaUsuario.trim();
         if (pregunta.isEmpty()) {
@@ -483,7 +511,7 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
         return sb.toString();
     }
 
-    // ==================== INDICADORES ====================
+    // Indicadores
 
     private static final class Indicadores {
         int ventasTotales;
@@ -558,9 +586,8 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
         return k;
     }
 
-    // ==================== 5. ANALISIS DE REPORTES ====================
+    // 5. Analisis de reportes
 
-    @Override
     public String analizarReporte(String nombreReporte, LocalDate inicio, LocalDate fin, String categoria, String subcategoria) {
         String nombre = (nombreReporte == null || nombreReporte.isBlank()) ? "Reporte" : nombreReporte.trim();
         String cat = filtroActivo(categoria, "todas las categorias");
@@ -695,7 +722,7 @@ public class ServicioInteligenciaNegocio implements IServicioInteligencia {
             .limit(n).map(e -> e.getKey() + " (" + e.getValue() + ")").collect(Collectors.joining("; "));
     }
 
-    // ==================== UTILERIAS ====================
+    // Utilerias
 
     // "pedir 12 pzas" o, si el stock solo esta en el minimo y no hay demanda, una nota en lugar de "pedir 0"
     private static String textoPedido(SugerenciaReabastecimiento s) {

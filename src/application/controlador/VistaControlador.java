@@ -4,7 +4,7 @@ import application.modelo.ItemDevolucion;
 import application.modelo.ItemVenta;
 import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
-import application.modelo.ia.SugerenciaReabastecimiento;
+import application.modelo.ia.ServicioInteligenciaNegocio.SugerenciaReabastecimiento;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;

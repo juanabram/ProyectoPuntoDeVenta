@@ -5,9 +5,9 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import application.modelo.ItemVenta;
-import application.modelo.ia.IServicioInteligencia;
-import application.modelo.ia.RecomendacionProducto;
-import application.modelo.ia.SugerenciaReabastecimiento;
+import application.modelo.ia.ServicioInteligenciaNegocio;
+import application.modelo.ia.ServicioInteligenciaNegocio.RecomendacionProducto;
+import application.modelo.ia.ServicioInteligenciaNegocio.SugerenciaReabastecimiento;
 import application.modelo.servicio.ServicioVentas;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
@@ -27,14 +27,14 @@ public class ControladorIA {
 
     private final VistaControlador vista;
     private final ServicioVentas servicioVentas;
-    private final IServicioInteligencia servicio;
+    private final ServicioInteligenciaNegocio servicio;
     private final Runnable alCambiarCarrito;
 
     private final ObservableList<SugerenciaReabastecimiento> filasReabastecimiento = FXCollections.observableArrayList();
     private final AtomicInteger versionRecomendaciones = new AtomicInteger();
 
     public ControladorIA(VistaControlador vista, ServicioVentas servicioVentas,
-                         IServicioInteligencia servicio, Runnable alCambiarCarrito) {
+                         ServicioInteligenciaNegocio servicio, Runnable alCambiarCarrito) {
         this.vista = vista;
         this.servicioVentas = servicioVentas;
         this.servicio = servicio;
@@ -46,7 +46,7 @@ public class ControladorIA {
         vista.getBtnAnalizarReporteIA().setOnAction(e -> analizarReporteSeleccionado());
     }
 
-    // ==================== PESTAÑA ASISTENTE IA ====================
+    // Pestana Asistente IA
 
     private void configurarTablaReabastecimiento() {
         vista.getColRebCodigo().setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().getCodigo()));
@@ -184,7 +184,7 @@ public class ControladorIA {
         ejecutarEnSegundoPlano(tarea);
     }
 
-    // ==================== SUGERENCIAS EN LA PESTAÑA VENTAS ====================
+    // Sugerencias en la pestana Ventas
 
     private void configurarRecomendacionesEnVentas() {
         servicioVentas.getCarrito().addListener((ListChangeListener<ItemVenta>) cambio -> actualizarRecomendaciones());
@@ -253,7 +253,7 @@ public class ControladorIA {
         vista.getTxtCodigoBarras().requestFocus();
     }
 
-    // ==================== ANALISIS IA EN LA PESTAÑA REPORTES ====================
+    // Analisis IA en la pestana Reportes
 
     private static final String MARCA_ANALISIS = "\n\n==== ANÁLISIS IA ====\n";
 
@@ -301,7 +301,7 @@ public class ControladorIA {
         vista.getTxtDetallesReporte().setText(base + MARCA_ANALISIS + analisis);
     }
 
-    // ==================== AUXILIARES ====================
+    // Auxiliares
 
     private static String recortar(String texto, int max) {
         if (texto == null) return "";
