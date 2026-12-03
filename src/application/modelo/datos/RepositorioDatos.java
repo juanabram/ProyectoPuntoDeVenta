@@ -180,9 +180,6 @@ public class RepositorioDatos {
         } catch (Exception e) {
             e.printStackTrace();
         }
-
-        if (categoriasList.isEmpty()) inicializarCategorias();
-        if (productosMap.isEmpty()) inicializarProductosSemilla();
     }
 
     private void cargarCategoriasYSubcategoriasEnMemoria(ArrayList<String[]> datosCategorias,
@@ -217,95 +214,6 @@ public class RepositorioDatos {
         ArrayList<String[]> datosCategorias = bd.consultar("Categorias ORDER BY Id", "Id, Nombre, Descripcion", "");
         ArrayList<String[]> datosSubcategorias = bd.consultar("Subcategorias ORDER BY IdCategoria, Nombre", "Id, IdCategoria, Nombre", "");
         cargarCategoriasYSubcategoriasEnMemoria(datosCategorias, datosSubcategorias);
-    }
-
-    private void inicializarCategorias() {
-        categoriasList.clear();
-        subcategoriasList.clear();
-        String[][] cats = {
-            {"1",  "Cuadernos y Libretas",       "Cuadernos profesionales, franceses y libretas"},
-            {"2",  "Escritura y Bolígrafos",     "Plumas, bolígrafos, lápices y portaminas"},
-            {"3",  "Papel y Hojas",              "Papel bond, fotocopia, cartulinas y opalina"},
-            {"4",  "Colores y Marcadores",       "Lápices de colores, plumones y resaltadores"},
-            {"5",  "Dibujo Técnico y Geometría", "Juegos geométricos, compases y escuadras"},
-            {"6",  "Arte y Manualidades",        "Pinturas, pinceles, foami, fieltro y diamantina"},
-            {"7",  "Adhesivos y Cintas",         "Pegamentos líquidos, en barra y cintas adhesivas"},
-            {"8",  "Corte y Perforación",        "Tijeras, cúters, perforadoras y guillotinas"},
-            {"9",  "Archivo y Organización",     "Folders, carpetas, separadores y cajas de archivo"},
-            {"10", "Engargolado y Enmicado",     "Pastas, espirales y micas térmicas"},
-            {"11", "Oficina y Escritorio",       "Engrapadoras, grapas, clips, chinchetas y broches"},
-            {"12", "Mochilas y Estuches",        "Mochilas escolares, lapiceras y estuches"},
-            {"13", "Calculadoras y Tecnología",  "Calculadoras básicas, científicas, USB y accesorios"},
-            {"14", "Notas y Etiquetas",          "Notas adhesivas, etiquetas escolares y térmicas"},
-            {"15", "Pizarrones y Accesorios",    "Plumones para pizarrón, borradores e imanes"},
-            {"16", "Envolturas y Regalos",       "Papel de regalo, bolsas, moños, listones y tarjetas"},
-            {"17", "Lectura y Didácticos",       "Diccionarios, mapas, juegos didácticos y láminas"},
-            {"18", "Formularios y Contabilidad", "Notas de remisión, recibos, libros florete y tabulares"},
-            {"19", "Corrección y Borrado",       "Gomas de borrar y correctores líquidos o en cinta"},
-            {"20", "Servicios de Papelería",     "Copias, impresiones, encuadernado y laminado"}
-        };
-        String[][] subs = {
-            {"1", "Cuadernos Profesionales"}, {"1", "Libretas Francesas y de Bolsillo"},
-            {"2", "Plumas y Bolígrafos"}, {"2", "Lápices y Portaminas"},
-            {"3", "Papel Bond y Fotocopia"}, {"3", "Cartulinas y Papel Opalina"},
-            {"4", "Lápices de Colores"}, {"4", "Plumones y Resaltadores"},
-            {"5", "Juegos Geométricos"}, {"5", "Compases y Escuadras"},
-            {"6", "Pinturas y Pinceles"}, {"6", "Foami, Fieltro y Diamantina"},
-            {"7", "Pegamentos Líquidos y en Barra"}, {"7", "Cintas Adhesivas y Masking"},
-            {"8", "Tijeras y Cúters"}, {"8", "Perforadoras y Guillotinas"},
-            {"9", "Folders y Carpetas"}, {"9", "Separadores y Cajas de Archivo"},
-            {"10", "Pastas y Espirales"}, {"10", "Micas Térmicas"},
-            {"11", "Engrapadoras y Grapas"}, {"11", "Clips, Chinchetas y Broches"},
-            {"12", "Mochilas Escolares"}, {"12", "Lapiceras y Estuches"},
-            {"13", "Calculadoras Básicas y Científicas"}, {"13", "Memorias USB y Accesorios"},
-            {"14", "Notas Adhesivas (Post-it)"}, {"14", "Etiquetas Escolares y Térmicas"},
-            {"15", "Plumones para Pizarrón"}, {"15", "Borradores e Imanes"},
-            {"16", "Papel de Regalo y Bolsas"}, {"16", "Moños, Listones y Tarjetas"},
-            {"17", "Diccionarios y Mapas"}, {"17", "Juegos Didácticos y Láminas"},
-            {"18", "Notas de Remisión y Recibos"}, {"18", "Libros Florete y Tabulares"},
-            {"19", "Gomas de Borrar"}, {"19", "Correctores Líquidos y en Cinta"},
-            {"20", "Copias e Impresiones"}, {"20", "Encuadernado y Laminado"}
-        };
-        Map<Integer, Categoria> porId = new LinkedHashMap<>();
-        for (String[] c : cats) {
-            Categoria cat = new Categoria(Integer.parseInt(c[0]), c[1], c[2]);
-            categoriasList.add(cat);
-            porId.put(cat.getId(), cat);
-        }
-        int idSub = 1;
-        for (String[] s : subs) {
-            int idCat = Integer.parseInt(s[0]);
-            Subcategoria sub = new Subcategoria(idSub++, idCat, s[1]);
-            subcategoriasList.add(sub);
-            Categoria cat = porId.get(idCat);
-            if (cat != null) cat.getSubcategorias().add(s[1]);
-        }
-    }
-
-    private void inicializarProductosSemilla() {
-        Producto[] semilla = {
-            new Producto("PAP-0001", "Cuaderno Profesional Scribe Raya 100 Hojas", "Cuadernos y Libretas", "Cuadernos Profesionales", 42.50, 28, 8, "Activo"),
-            new Producto("PAP-0002", "Bolígrafo BIC Cristal Dura Más Azul Mediano", "Escritura y Bolígrafos", "Plumas y Bolígrafos", 9.00, 60, 15, "Activo"),
-            new Producto("PAP-0003", "Paquete Papel Bond Carta Xerox 500 Hojas", "Papel y Hojas", "Papel Bond y Fotocopia", 129.00, 14, 5, "Activo"),
-            new Producto("PAP-0004", "Caja Colores Prismacolor Junior 24 Piezas", "Colores y Marcadores", "Lápices de Colores", 148.00, 4, 5, "Activo"),
-            new Producto("PAP-0005", "Juego Geométrico Maped Flexible 4 Piezas", "Dibujo Técnico y Geometría", "Juegos Geométricos", 54.00, 18, 5, "Activo"),
-            new Producto("PAP-0006", "Set Pinturas Acrílicas Vinci 6 Colores", "Arte y Manualidades", "Pinturas y Pinceles", 68.00, 12, 4, "Activo"),
-            new Producto("PAP-0007", "Lápiz Adhesivo Pritt Grande 42g", "Adhesivos y Cintas", "Pegamentos Líquidos y en Barra", 36.00, 30, 8, "Activo"),
-            new Producto("PAP-0008", "Tijeras Escolares Barrilito Punta Roma", "Corte y Perforación", "Tijeras y Cúters", 27.00, 22, 6, "Activo"),
-            new Producto("PAP-0009", "Folder Manila Tamaño Carta Paquete 25 Pzas", "Archivo y Organización", "Folders y Carpetas", 64.00, 16, 5, "Activo"),
-            new Producto("PAP-0010", "Mica Térmica Tamaño Carta 5 Milésimas Paq 10", "Engargolado y Enmicado", "Micas Térmicas", 45.00, 3, 6, "Activo"),
-            new Producto("PAP-0011", "Engrapadora Metálica Estándar Pelikan", "Oficina y Escritorio", "Engrapadoras y Grapas", 95.00, 11, 4, "Activo"),
-            new Producto("PAP-0012", "Lapicera Doble Cierre Escolar Nylon", "Mochilas y Estuches", "Lapiceras y Estuches", 115.00, 9, 3, "Activo"),
-            new Producto("PAP-0013", "Calculadora Científica Casio FX-82MS", "Calculadoras y Tecnología", "Calculadoras Básicas y Científicas", 349.00, 2, 4, "Activo"),
-            new Producto("PAP-0014", "Notas Adhesivas Post-it Amarillas 3x3 Block", "Notas y Etiquetas", "Notas Adhesivas (Post-it)", 29.50, 32, 8, "Activo"),
-            new Producto("PAP-0015", "Marcador para Pizarrón Magistral Negro", "Pizarrones y Accesorios", "Plumones para Pizarrón", 26.00, 24, 6, "Activo"),
-            new Producto("PAP-0016", "Bolsa de Regalo Kraft Mediana con Asas", "Envolturas y Regalos", "Papel de Regalo y Bolsas", 22.00, 35, 10, "Activo"),
-            new Producto("PAP-0017", "Diccionario Escolar Larousse Básico", "Lectura y Didácticos", "Diccionarios y Mapas", 89.00, 5, 5, "Activo"),
-            new Producto("PAP-0018", "Block Nota de Remisión Media Carta 50 Hojas", "Formularios y Contabilidad", "Notas de Remisión y Recibos", 34.00, 20, 5, "Activo"),
-            new Producto("PAP-0019", "Corrector en Cinta Pelikan Blanco 5mm x 8m", "Corrección y Borrado", "Correctores Líquidos y en Cinta", 31.00, 25, 6, "Activo"),
-            new Producto("PAP-0020", "Servicio de Engargolado Espiral Plástico", "Servicios de Papelería", "Encuadernado y Laminado", 35.00, 100, 10, "Activo")
-        };
-        for (Producto p : semilla) productosMap.put(p.getCodigo(), p);
     }
 
     // Productos

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -181,10 +182,14 @@ public class ServicioProductos {
             codigo.trim(),
             nombre.trim(),
             categoria.trim(),
-            subcategoria != null && !subcategoria.trim().isEmpty() ? subcategoria.trim() : "General",
+            subcategoria != null && !subcategoria.trim().isEmpty() ? subcategoria.trim() : SUBCATEGORIA_DEFECTO,
             precio, stock, stockMinimo, "Activo"
         );
-        nuevo.setImagen(imagen != null && !imagen.trim().isEmpty() ? imagen.trim() : "default.png");
+        String imgSolicitada = imagen != null ? imagen.trim() : "";
+        String imgFinal = (imgSolicitada.isEmpty() || IMAGEN_DEFECTO.equalsIgnoreCase(imgSolicitada))
+            ? resolverImagenPorCategoria(nuevo.getCategoria(), nuevo.getSubcategoria())
+            : imgSolicitada;
+        nuevo.setImagen(imgFinal);
 
         if (!repo.insertarProducto(nuevo)) {
             throw new IllegalStateException("No se pudo guardar el producto en la base de datos.");
@@ -220,15 +225,24 @@ public class ServicioProductos {
             producto.getCodigo(),
             nuevoNombre.trim(),
             nuevaCategoria.trim(),
-            nuevaSubcategoria != null && !nuevaSubcategoria.trim().isEmpty() ? nuevaSubcategoria.trim() : "General",
+            nuevaSubcategoria != null && !nuevaSubcategoria.trim().isEmpty() ? nuevaSubcategoria.trim() : SUBCATEGORIA_DEFECTO,
             nuevoPrecio,
             nuevoStock,
             nuevoStockMinimo,
             (nuevoEstado != null && "Inactivo".equalsIgnoreCase(nuevoEstado.trim())) ? "Inactivo" : "Activo"
         );
-        String imgFinal = (nuevaImagen != null && !nuevaImagen.trim().isEmpty())
+        String imgBase = (nuevaImagen != null && !nuevaImagen.trim().isEmpty())
             ? nuevaImagen.trim()
-            : (producto.getImagen() != null && !producto.getImagen().trim().isEmpty() ? producto.getImagen().trim() : "default.png");
+            : (producto.getImagen() != null ? producto.getImagen().trim() : "");
+        boolean cambioClasificacion = !actualizado.getCategoria().equalsIgnoreCase(producto.getCategoria())
+            || !actualizado.getSubcategoria().equalsIgnoreCase(producto.getSubcategoria());
+        String imgFinal;
+        if (imgBase.isEmpty() || IMAGEN_DEFECTO.equalsIgnoreCase(imgBase)
+                || (cambioClasificacion && imgBase.contains("/"))) {
+            imgFinal = resolverImagenPorCategoria(actualizado.getCategoria(), actualizado.getSubcategoria());
+        } else {
+            imgFinal = imgBase;
+        }
         actualizado.setImagen(imgFinal);
 
         if (!repo.actualizarProducto(actualizado)) {
@@ -336,6 +350,55 @@ public class ServicioProductos {
         producto.setImagen(nombreDestino);
         cacheImagenes.remove(nombreDestino);
         return nombreDestino;
+    }
+
+    // Resuelve la ruta relativa de imagen correspondiente a una categoria y subcategoria
+    public String resolverImagenPorCategoria(String categoria, String subcategoria) {
+        String catSlug = normalizarSegmentoRuta(categoria);
+        String subSlug = normalizarSegmentoRuta(subcategoria);
+        if (!catSlug.isEmpty() && !subSlug.isEmpty()) {
+            for (String ext : Arrays.asList(".jpg", ".png", ".jpeg")) {
+                String candidata = catSlug + "/" + subSlug + ext;
+                File archivo = new File("imagenes", candidata);
+                if (archivo.exists() && archivo.isFile()) {
+                    return candidata;
+                }
+            }
+        }
+        if (!catSlug.isEmpty()) {
+            File dirCat = new File("imagenes", catSlug);
+            File[] archivos = dirCat.listFiles((d, n) -> {
+                String lower = n.toLowerCase(Locale.ROOT);
+                return lower.endsWith(".jpg") || lower.endsWith(".png") || lower.endsWith(".jpeg");
+            });
+            if (archivos != null && archivos.length > 0) {
+                Arrays.sort(archivos, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                return catSlug + "/" + archivos[0].getName();
+            }
+        }
+        return IMAGEN_DEFECTO;
+    }
+
+    private static String normalizarSegmentoRuta(String texto) {
+        if (texto == null || texto.trim().isEmpty()) return "";
+        String norm = Normalizer.normalize(texto, Normalizer.Form.NFD);
+        String sinAcentos = norm.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return sinAcentos.toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", "_")
+            .replaceAll("^_|_$", "");
+    }
+
+    // Carga la imagen de un producto usando su ruta asignada o el respaldo por categoria/subcategoria
+    public Image cargarImagenProducto(Producto producto) {
+        if (producto == null) return null;
+        String ruta = producto.getImagen();
+        if (ruta != null && !ruta.trim().isEmpty() && !IMAGEN_DEFECTO.equalsIgnoreCase(ruta.trim())) {
+            Image directa = cargarImagenProducto(ruta);
+            if (directa != null) return directa;
+        }
+        String porCategoria = resolverImagenPorCategoria(producto.getCategoria(), producto.getSubcategoria());
+        Image imagenCat = cargarImagenProducto(porCategoria);
+        return imagenCat != null ? imagenCat : cargarImagenProducto(IMAGEN_DEFECTO);
     }
 
     // Carga la imagen del producto usando cache LRU y decodificacion en segundo plano

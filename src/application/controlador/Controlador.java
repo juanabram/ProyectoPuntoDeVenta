@@ -1293,7 +1293,7 @@ public class Controlador {
         String ruta = producto.getImagen();
         vista.getLblPreviewImagenRuta().setText("Imagen: " + (ruta != null && !ruta.isEmpty() ? ruta : "Sin asignar"));
 
-        Image imagen = servicioProductos.cargarImagenProducto(ruta);
+        Image imagen = servicioProductos.cargarImagenProducto(producto);
         vista.getImgProductoPreview().setImage(imagen);
         vista.getLblPreviewSinImagen().setVisible(imagen == null);
     }
