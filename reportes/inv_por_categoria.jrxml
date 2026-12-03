@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="inv_por_categoria"
+              pageWidth="612" pageHeight="792" columnWidth="552"
+              leftMargin="30" rightMargin="30" topMargin="28" bottomMargin="28"
+              whenNoDataType="AllSectionsNoDetail">
+    <style name="RowAlt" mode="Opaque" backcolor="#FFFFFF">
+        <conditionalStyle>
+            <conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+            <style mode="Opaque" backcolor="#F8FAFC"/>
+        </conditionalStyle>
+    </style>
+    <parameter name="P_LOGO" class="java.lang.String" isForPrompting="false">
+        <defaultValueExpression><![CDATA["reportes/logo_papeleria.png"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="P_FILTRO_DESC" class="java.lang.String" isForPrompting="false">
+        <defaultValueExpression><![CDATA["Sin filtros adicionales"]]></defaultValueExpression>
+    </parameter>
+    <parameter name="P_CATEGORIA" class="java.lang.String" isForPrompting="false">
+        <defaultValueExpression><![CDATA["Todas las categorías"]]></defaultValueExpression>
+    </parameter>
+    <queryString><![CDATA[SELECT Codigo, Nombre, Categoria, Subcategoria, Precio, Stock, StockMinimo, Estado FROM Productos WHERE ($P{P_CATEGORIA} = 'Todas las categorías' OR Categoria = $P{P_CATEGORIA}) ORDER BY Categoria, Subcategoria, Nombre]]></queryString>
+    <field name="Codigo" class="java.lang.String"/>
+    <field name="Nombre" class="java.lang.String"/>
+    <field name="Categoria" class="java.lang.String"/>
+    <field name="Subcategoria" class="java.lang.String"/>
+    <field name="Precio" class="java.lang.Double"/>
+    <field name="Stock" class="java.lang.Integer"/>
+    <field name="StockMinimo" class="java.lang.Integer"/>
+    <field name="Estado" class="java.lang.String"/>
+    <variable name="V_TOTAL_STOCK" class="java.lang.Integer" calculation="Sum">
+        <variableExpression><![CDATA[$F{Stock} != null ? $F{Stock}.intValue() : 0]]></variableExpression>
+    </variable>
+    <variable name="V_VALOR_INV" class="java.lang.Double" calculation="Sum">
+        <variableExpression><![CDATA[($F{Precio} != null ? $F{Precio}.doubleValue() : 0.0) * ($F{Stock} != null ? $F{Stock}.intValue() : 0)]]></variableExpression>
+    </variable>
+    <title>
+        <band height="82" splitType="Stretch">
+            <image scaleImage="RetainShape" hAlign="Left" vAlign="Middle" onErrorType="Blank">
+                <reportElement x="0" y="2" width="135" height="54"/>
+                <imageExpression><![CDATA[$P{P_LOGO}]]></imageExpression>
+            </image>
+            <staticText>
+                <reportElement x="145" y="2" width="407" height="20" forecolor="#1E293B"/>
+                <textElement verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="14" isBold="true"/>
+                </textElement>
+                <text><![CDATA[PAPELERÍA · PUNTO DE VENTA]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="145" y="22" width="407" height="18" forecolor="#6366F1"/>
+                <textElement verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="11" isBold="true"/>
+                </textElement>
+                <text><![CDATA[2. Inventario por Categoría]]></text>
+            </staticText>
+            <textField textAdjust="StretchHeight">
+                <reportElement x="145" y="40" width="247" height="16" forecolor="#475569"/>
+                <textElement verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8"/>
+                </textElement>
+                <textFieldExpression><![CDATA["Filtros: " + ($P{P_FILTRO_DESC} != null ? $P{P_FILTRO_DESC} : "General")]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="395" y="40" width="157" height="16" forecolor="#64748B"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8"/>
+                </textElement>
+                <textFieldExpression><![CDATA["Generado: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss").format(new java.util.Date())]]></textFieldExpression>
+            </textField>
+            <rectangle>
+                <reportElement x="0" y="68" width="552" height="3" backcolor="#6366F1" forecolor="#6366F1"/>
+            </rectangle>
+        </band>
+    </title>
+    <columnHeader>
+        <band height="24" splitType="Stretch">
+            <rectangle>
+                <reportElement x="0" y="0" width="552" height="24" backcolor="#1E293B" forecolor="#1E293B"/>
+            </rectangle>
+            <staticText>
+                <reportElement x="0" y="0" width="56" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Left" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Código]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="56" y="0" width="152" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Left" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Producto]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="208" y="0" width="96" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Left" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Categoría]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="304" y="0" width="88" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Left" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Subcategoría]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="392" y="0" width="52" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Precio]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="444" y="0" width="34" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Stock]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="478" y="0" width="30" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Mín.]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="508" y="0" width="44" height="24" forecolor="#FFFFFF"/>
+                <box leftPadding="4" rightPadding="4"/>
+                <textElement textAlignment="Center" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8" isBold="true"/>
+                </textElement>
+                <text><![CDATA[Estado]]></text>
+            </staticText>
+        </band>
+    </columnHeader>
+    <detail>
+        <band height="20" splitType="Stretch">
+            <frame>
+                <reportElement style="RowAlt" x="0" y="0" width="552" height="20"/>
+                <box>
+                    <bottomPen lineWidth="0.5" lineColor="#E2E8F0"/>
+                </box>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true">
+                    <reportElement stretchType="RelativeToBandHeight" x="0" y="0" width="56" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Left" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Codigo}]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true">
+                    <reportElement stretchType="RelativeToBandHeight" x="56" y="0" width="152" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Left" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Nombre}]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true">
+                    <reportElement stretchType="RelativeToBandHeight" x="208" y="0" width="96" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Left" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Categoria}]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true">
+                    <reportElement stretchType="RelativeToBandHeight" x="304" y="0" width="88" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Left" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Subcategoria}]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true" pattern="$#,##0.00">
+                    <reportElement stretchType="RelativeToBandHeight" x="392" y="0" width="52" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Right" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Precio} != null ? $F{Precio} : 0.0]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true" pattern="#,##0">
+                    <reportElement stretchType="RelativeToBandHeight" x="444" y="0" width="34" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Right" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Stock} != null ? $F{Stock} : 0]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true" pattern="#,##0">
+                    <reportElement stretchType="RelativeToBandHeight" x="478" y="0" width="30" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Right" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{StockMinimo} != null ? $F{StockMinimo} : 0]]></textFieldExpression>
+                </textField>
+                <textField textAdjust="StretchHeight" isBlankWhenNull="true">
+                    <reportElement stretchType="RelativeToBandHeight" x="508" y="0" width="44" height="20" forecolor="#1E293B"/>
+                    <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2"/>
+                    <textElement textAlignment="Center" verticalAlignment="Middle">
+                        <font fontName="SansSerif" size="8"/>
+                    </textElement>
+                    <textFieldExpression><![CDATA[$F{Estado}]]></textFieldExpression>
+                </textField>
+            </frame>
+        </band>
+    </detail>
+    <pageFooter>
+        <band height="24" splitType="Stretch">
+            <line>
+                <reportElement x="0" y="2" width="552" height="1" forecolor="#CBD5E1"/>
+            </line>
+            <staticText>
+                <reportElement x="0" y="6" width="350" height="16" forecolor="#64748B"/>
+                <textElement verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8"/>
+                </textElement>
+                <text><![CDATA[Papelería · Sistema Punto de Venta · Reporte Oficial JasperReports]]></text>
+            </staticText>
+            <textField>
+                <reportElement x="420" y="6" width="92" height="16" forecolor="#64748B"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8"/>
+                </textElement>
+                <textFieldExpression><![CDATA["Página " + $V{PAGE_NUMBER} + " de "]]></textFieldExpression>
+            </textField>
+            <textField evaluationTime="Report">
+                <reportElement x="512" y="6" width="40" height="16" forecolor="#64748B"/>
+                <textElement textAlignment="Left" verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="8"/>
+                </textElement>
+                <textFieldExpression><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+            </textField>
+        </band>
+    </pageFooter>
+    <summary>
+        <band height="36" splitType="Stretch">
+            <rectangle>
+                <reportElement x="0" y="8" width="552" height="26" backcolor="#EEF2FF" forecolor="#C7D2FE"/>
+            </rectangle>
+            <textField textAdjust="StretchHeight">
+                <reportElement x="8" y="10" width="536" height="22" forecolor="#1E293B"/>
+                <textElement verticalAlignment="Middle">
+                    <font fontName="SansSerif" size="9" isBold="true"/>
+                </textElement>
+                <textFieldExpression><![CDATA[$V{REPORT_COUNT} == 0 ? "No se encontraron productos con los filtros seleccionados." : "Total productos: " + $V{REPORT_COUNT} + "  |  Unidades en stock: " + ($V{V_TOTAL_STOCK} != null ? $V{V_TOTAL_STOCK} : 0) + "  |  Valor total inventario: $" + new java.text.DecimalFormat("#,##0.00").format($V{V_VALOR_INV} != null ? $V{V_VALOR_INV} : 0.0)]]></textFieldExpression>
+            </textField>
+        </band>
+    </summary>
+</jasperReport>
