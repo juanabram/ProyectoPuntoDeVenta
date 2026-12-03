@@ -26,7 +26,10 @@ import application.modelo.Producto;
 import application.modelo.Subcategoria;
 import application.modelo.Venta;
 import application.modelo.datos.RepositorioDatos;
+<<<<<<< HEAD
 import application.modelo.ia.ServicioInteligenciaNegocio;
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
 import application.modelo.reporte.IReporte;
 import application.modelo.reporte.ReporteBase;
 import application.modelo.reporte.ReporteJasper;
@@ -88,7 +91,10 @@ public class Controlador {
     private final ServicioProductos servicioProductos = new ServicioProductos(repositorio);
     private final ServicioInventario servicioInventario = new ServicioInventario(repositorio);
     private final ServicioDevoluciones servicioDevoluciones = new ServicioDevoluciones(repositorio);
+<<<<<<< HEAD
     private final ControladorIA controladorIA;
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
 
     // Cache LRU de imagenes de productos (evita lecturas repetidas en disco en tablas de 400+ productos)
     private final Map<String, Image> cacheImagenes = new LinkedHashMap<>(MAX_CACHE_IMAGENES, 0.75f, true) {
@@ -127,11 +133,14 @@ public class Controlador {
         configurarEventosDevoluciones();
         configurarEventosReportes();
         configurarAtajosTeclado();
+<<<<<<< HEAD
         // Asistente de IA (reabastecimiento, diagnostico, chat y sugerencias en Ventas)
         controladorIA = new ControladorIA(vista, servicioVentas, new ServicioInteligenciaNegocio(repositorio), () -> {
             vista.getTblProductos().refresh();
             recalcularTotalesVenta();
         });
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
         iniciarRelojEnVivo();
     }
 

@@ -20,10 +20,16 @@ import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
 import application.modelo.Subcategoria;
 import application.modelo.Venta;
+<<<<<<< HEAD
 import application.modelo.ia.IFuenteDatosNegocio;
 
 // Acceso centralizado a datos sobre PuntoDeVenta.accdb con cache en memoria
 public class RepositorioDatos implements IFuenteDatosNegocio {
+=======
+
+// Acceso centralizado a datos sobre PuntoDeVenta.accdb con cache en memoria
+public class RepositorioDatos {
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
 
     public static final String ARCHIVO_BD = "PuntoDeVenta.accdb";
     public static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -311,7 +317,10 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
 
     // Productos
 
+<<<<<<< HEAD
     @Override
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     public synchronized List<Producto> listarTodosProductos() {
         return new ArrayList<>(productosMap.values());
     }
@@ -328,7 +337,10 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
             .collect(Collectors.toList());
     }
 
+<<<<<<< HEAD
     @Override
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     public synchronized Producto buscarProductoPorCodigo(String codigo) {
         if (codigo == null || codigo.trim().isEmpty()) return null;
         return productosMap.get(codigo.trim());
@@ -564,7 +576,10 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
         return ventasMap.get(folio.trim());
     }
 
+<<<<<<< HEAD
     @Override
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     public synchronized List<Venta> listarVentas() {
         return new ArrayList<>(ventasMap.values());
     }
@@ -778,7 +793,10 @@ public class RepositorioDatos implements IFuenteDatosNegocio {
         return devolucionesMap.get(folio.trim());
     }
 
+<<<<<<< HEAD
     @Override
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     public synchronized List<Devolucion> listarDevoluciones() {
         return new ArrayList<>(devolucionesMap.values());
     }

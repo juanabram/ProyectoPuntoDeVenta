@@ -137,6 +137,7 @@
                                 <Button fx:id="btnCancelarVenta" mnemonicParsing="false" styleClass="btn-danger-outline" text="Cancelar (Esc)" />
                              </children>
                           </HBox>
+<<<<<<< HEAD
 
                           <!-- Recomendaciones inteligentes (IA) segun el contenido del carrito -->
                           <HBox fx:id="boxRecomendacionIA" alignment="CENTER_LEFT" managed="false" spacing="8.0" styleClass="quick-services-bar" visible="false">
@@ -145,6 +146,8 @@
                                 <HBox fx:id="contenedorChipsIA" alignment="CENTER_LEFT" spacing="8.0" />
                              </children>
                           </HBox>
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
                        </children>
                        <padding>
                           <Insets bottom="10.0" left="12.0" right="8.0" top="10.0" />
@@ -463,7 +466,10 @@
                        <children>
                           <Button fx:id="btnVistaPreviaReporte" minHeight="32.0" mnemonicParsing="false" styleClass="btn-secondary" text="Vista Previa" />
                           <Button fx:id="btnExportarPDF" minHeight="32.0" mnemonicParsing="false" styleClass="btn-accent" text="Exportar PDF" />
+<<<<<<< HEAD
                           <Button fx:id="btnAnalizarReporteIA" minHeight="32.0" mnemonicParsing="false" styleClass="btn-chip" text="Analizar con IA" />
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
                           <Separator orientation="VERTICAL" />
                           <Button fx:id="btnPaginaAnterior" disable="true" mnemonicParsing="false" styleClass="btn-secondary" text="◀ Anterior" />
                           <Label fx:id="lblPaginacionReporte" text="Página 0 de 0" />
@@ -499,6 +505,7 @@
               </VBox>
             </content>
           </Tab>
+<<<<<<< HEAD
 
           <!-- ================= PESTAÑA 6: ASISTENTE IA ================= -->
           <Tab fx:id="tabAsistenteIA" text="Asistente IA">
@@ -574,6 +581,8 @@
               </VBox>
             </content>
           </Tab>
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
         </tabs>
       </TabPane>
    </center>

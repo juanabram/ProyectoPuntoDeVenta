@@ -4,7 +4,10 @@ import application.modelo.ItemDevolucion;
 import application.modelo.ItemVenta;
 import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
+<<<<<<< HEAD
 import application.modelo.ia.SugerenciaReabastecimiento;
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -20,7 +23,10 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.image.ImageView;
+<<<<<<< HEAD
 import javafx.scene.layout.HBox;
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
 
 // Referencias FXML fuertemente tipadas de los controles de la ventana principal
 public class VistaControlador {
@@ -43,7 +49,10 @@ public class VistaControlador {
     @FXML private Tab tabInventario;
     @FXML private Tab tabDevoluciones;
     @FXML private Tab tabReportes;
+<<<<<<< HEAD
     @FXML private Tab tabAsistenteIA;
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
 
     // Ventas
     @FXML private TextField txtCodigoBarras;
@@ -157,7 +166,10 @@ public class VistaControlador {
     @FXML private ComboBox<String> cmbSubcategoriaReporte;
     @FXML private Button btnVistaPreviaReporte;
     @FXML private Button btnExportarPDF;
+<<<<<<< HEAD
     @FXML private Button btnAnalizarReporteIA;
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     @FXML private Button btnPaginaAnterior;
     @FXML private Button btnPaginaSiguiente;
     @FXML private Label lblPaginacionReporte;
@@ -167,6 +179,7 @@ public class VistaControlador {
     @FXML private Label lblEstadoReporte;
     @FXML private TextArea txtDetallesReporte;
 
+<<<<<<< HEAD
     // Ventas: recomendaciones IA del carrito
     @FXML private HBox boxRecomendacionIA;
     @FXML private Label lblRecomendacionIA;
@@ -192,6 +205,8 @@ public class VistaControlador {
     @FXML private TextField txtPreguntaIA;
     @FXML private Button btnConsultarIA;
 
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     // Barra inferior
     @FXML private Label lblAlertaStock;
     @FXML private Separator sepAlertaStock;
@@ -327,7 +342,10 @@ public class VistaControlador {
     public ComboBox<String> getCmbSubcategoriaReporte() { return cmbSubcategoriaReporte; }
     public Button getBtnVistaPreviaReporte() { return btnVistaPreviaReporte; }
     public Button getBtnExportarPDF() { return btnExportarPDF; }
+<<<<<<< HEAD
     public Button getBtnAnalizarReporteIA() { return btnAnalizarReporteIA; }
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     public Button getBtnPaginaAnterior() { return btnPaginaAnterior; }
     public Button getBtnPaginaSiguiente() { return btnPaginaSiguiente; }
     public Label getLblPaginacionReporte() { return lblPaginacionReporte; }
@@ -337,6 +355,7 @@ public class VistaControlador {
     public Label getLblEstadoReporte() { return lblEstadoReporte; }
     public TextArea getTxtDetallesReporte() { return txtDetallesReporte; }
 
+<<<<<<< HEAD
     // Ventas: recomendaciones IA
     public HBox getBoxRecomendacionIA() { return boxRecomendacionIA; }
     public Label getLblRecomendacionIA() { return lblRecomendacionIA; }
@@ -363,6 +382,8 @@ public class VistaControlador {
     public TextField getTxtPreguntaIA() { return txtPreguntaIA; }
     public Button getBtnConsultarIA() { return btnConsultarIA; }
 
+=======
+>>>>>>> 65c6be271f5caa14788110a5128a3a4fd70cf717
     // Barra inferior
     public Label getLblAlertaStock() { return lblAlertaStock; }
     public Separator getSepAlertaStock() { return sepAlertaStock; }
