@@ -111,6 +111,10 @@ public class ServicioInteligenciaNegocio {
     private final RepositorioDatos fuente;
     private final ClienteOllama clienteLLM;
 
+    public ServicioInteligenciaNegocio() {
+        this(RepositorioDatos.getInstancia(), new ClienteOllama());
+    }
+
     public ServicioInteligenciaNegocio(RepositorioDatos fuente) {
         this(fuente, new ClienteOllama());
     }
@@ -127,6 +131,10 @@ public class ServicioInteligenciaNegocio {
     }
 
     // 1. Reabastecimiento
+
+    public List<SugerenciaReabastecimiento> calcularReabastecimientoSugerido() {
+        return calcularReabastecimientoSugerido(HORIZONTE_DEFECTO);
+    }
 
     public List<SugerenciaReabastecimiento> calcularReabastecimientoSugerido(int diasHorizonte) {
         int horizonte = diasHorizonte > 0 ? diasHorizonte : HORIZONTE_DEFECTO;

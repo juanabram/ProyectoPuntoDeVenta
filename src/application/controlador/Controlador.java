@@ -2,19 +2,12 @@ package application.controlador;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 
 import application.modelo.Categoria;
@@ -25,21 +18,22 @@ import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
 import application.modelo.Subcategoria;
 import application.modelo.Venta;
-import application.modelo.datos.RepositorioDatos;
 import application.modelo.ia.ServicioInteligenciaNegocio;
-import application.modelo.reporte.IReporte;
 import application.modelo.reporte.ReporteBase;
 import application.modelo.reporte.ReporteJasper;
 import application.modelo.servicio.ServicioDevoluciones;
 import application.modelo.servicio.ServicioInventario;
+import application.modelo.servicio.ServicioInventario.TipoMovimiento;
 import application.modelo.servicio.ServicioProductos;
 import application.modelo.servicio.ServicioVentas;
+import application.modelo.servicio.ServicioVentas.ServicioRapido;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.collections.transformation.SortedList;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
@@ -72,40 +66,22 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.Duration;
-import net.sf.jasperreports.engine.JasperPrint;
 
-// Controlador MVC optimizado (lambdas sin reflexion, FilteredList/SortedList, caches LRU y tareas unificadas)
+// Controlador principal MVC encargado de eventos y sincronizacion visual de la ventana
 public class Controlador {
 
     private static final DateTimeFormatter FORMATO_RELOJ = DateTimeFormatter.ofPattern("dd/MM/yyyy | HH:mm:ss");
     private static final DateTimeFormatter FORMATO_FECHA_CORTA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final NumberFormat FORMATO_MONEDA = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-MX"));
-    private static final int MAX_CACHE_IMAGENES = 64;
 
     private final VistaControlador vista;
-    private final RepositorioDatos repositorio = RepositorioDatos.getInstancia();
-    private final ServicioVentas servicioVentas = new ServicioVentas(repositorio);
-    private final ServicioProductos servicioProductos = new ServicioProductos(repositorio);
-    private final ServicioInventario servicioInventario = new ServicioInventario(repositorio);
-    private final ServicioDevoluciones servicioDevoluciones = new ServicioDevoluciones(repositorio);
+    private final ServicioVentas servicioVentas = new ServicioVentas();
+    private final ServicioProductos servicioProductos = new ServicioProductos();
+    private final ServicioInventario servicioInventario = new ServicioInventario();
+    private final ServicioDevoluciones servicioDevoluciones = new ServicioDevoluciones();
     private final ControladorIA controladorIA;
 
-    // Cache LRU de imagenes de productos (evita lecturas repetidas en disco en tablas de 400+ productos)
-    private final Map<String, Image> cacheImagenes = new LinkedHashMap<>(MAX_CACHE_IMAGENES, 0.75f, true) {
-        private static final long serialVersionUID = 1L;
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Image> eldest) {
-            return size() > MAX_CACHE_IMAGENES;
-        }
-    };
-
-    // Cache de paginas renderizadas de JasperReports para paginacion instantanea
-    private final Map<String, Image> cachePaginasReporte = new HashMap<>();
-    private JasperPrint ultimoJasperPrint;
-    private int paginaActualReporte = 0;
-    private float zoomReporte = 1.35f;
-    private File ultimoPdfExportado;
-
+    private ReporteBase reporteActual;
     private Timeline relojEnVivo;
     private final PauseTransition debounceBusqueda = new PauseTransition(Duration.millis(150));
     private boolean actualizandoFiltroInventario = false;
@@ -128,7 +104,7 @@ public class Controlador {
         configurarEventosReportes();
         configurarAtajosTeclado();
         // Asistente de IA (reabastecimiento, diagnostico, chat y sugerencias en Ventas)
-        controladorIA = new ControladorIA(vista, servicioVentas, new ServicioInteligenciaNegocio(repositorio), () -> {
+        controladorIA = new ControladorIA(vista, servicioVentas, new ServicioInteligenciaNegocio(), () -> {
             vista.getTblProductos().refresh();
             recalcularTotalesVenta();
         });
@@ -195,7 +171,7 @@ public class Controlador {
         });
     }
 
-    // ==================== TABLAS CON LAMBDAS DIRECTAS (SIN REFLEXION) ====================
+    // Configuracion de tablas
 
     private void inicializarTablas() {
         // 1. Ventas
@@ -221,7 +197,9 @@ public class Controlador {
         vista.getColCatStockMin().setCellValueFactory(c -> c.getValue().stockMinimoProperty().asObject());
         vista.getColCatEstado().setCellValueFactory(c -> c.getValue().estadoProperty());
         formatearColumnaMoneda(vista.getColCatPrecio());
-        servicioProductos.vincularTabla(vista.getTblCatalogoProductos());
+        SortedList<Producto> listaOrdenada = new SortedList<>(servicioProductos.getListaProductos());
+        listaOrdenada.comparatorProperty().bind(vista.getTblCatalogoProductos().comparatorProperty());
+        vista.getTblCatalogoProductos().setItems(listaOrdenada);
 
         // 3. Inventario
         vista.getColInvCodigo().setCellValueFactory(c -> c.getValue().codigoProperty());
@@ -297,12 +275,10 @@ public class Controlador {
     }
 
     private void inicializarDatosComponentes() {
-        vista.getCmbMetodoPago().setItems(FXCollections.observableArrayList(
-            "Efectivo", "Tarjeta de Débito", "Tarjeta de Crédito", "Transferencia Bancaria"
-        ));
+        vista.getCmbMetodoPago().setItems(FXCollections.observableArrayList(ServicioVentas.METODOS_PAGO));
         vista.getCmbMetodoPago().getSelectionModel().selectFirst();
         vista.getCmbMetodoPago().valueProperty().addListener((obs, anterior, nuevo) -> {
-            boolean esEfectivo = "Efectivo".equalsIgnoreCase(nuevo);
+            boolean esEfectivo = servicioVentas.esPagoEnEfectivo(nuevo);
             vista.getTxtPagaCon().setDisable(!esEfectivo);
             if (!esEfectivo) {
                 vista.getTxtPagaCon().clear();
@@ -312,17 +288,10 @@ public class Controlador {
             }
         });
 
-        vista.getCmbFiltroInventario().setItems(FXCollections.observableArrayList(
-            ServicioInventario.FILTRO_TODAS,
-            ServicioInventario.FILTRO_NORMAL,
-            ServicioInventario.FILTRO_CRITICO
-        ));
+        vista.getCmbFiltroInventario().setItems(FXCollections.observableArrayList(ServicioInventario.OPCIONES_FILTRO));
         vista.getCmbFiltroInventario().getSelectionModel().selectFirst();
 
-        vista.getCmbMotivoDevolucion().setItems(FXCollections.observableArrayList(
-            "Artículo defectuoso / tinta seca", "Tipo de rayado o medida incorrecta",
-            "Empaque roto / dañado", "Cambio de artículo", "Cobro incorrecto"
-        ));
+        vista.getCmbMotivoDevolucion().setItems(FXCollections.observableArrayList(ServicioDevoluciones.MOTIVOS_DEVOLUCION));
         vista.getCmbMotivoDevolucion().getSelectionModel().selectFirst();
 
         vista.getCmbTipoReporte().setItems(FXCollections.observableArrayList(ReporteJasper.obtenerCatalogoNombres()));
@@ -355,13 +324,13 @@ public class Controlador {
         Platform.runLater(() -> vista.getTxtCodigoBarras().requestFocus());
     }
 
-    // ==================== VENTAS ====================
+    // Ventas
 
     private void configurarEventosVentas() {
-        vista.getBtnSrvCopiaBN().setOnAction(e -> agregarServicioRapido("SRV-COP-BN", "Copia Blanco y Negro", 1.50));
-        vista.getBtnSrvImpresionColor().setOnAction(e -> agregarServicioRapido("SRV-IMP-COL", "Impresión a Color", 5.00));
-        vista.getBtnSrvEngargolado().setOnAction(e -> agregarServicioRapido("SRV-ENG", "Servicio de Engargolado", 35.00));
-        vista.getBtnSrvEnmicado().setOnAction(e -> agregarServicioRapido("SRV-ENM", "Servicio de Enmicado", 15.00));
+        vista.getBtnSrvCopiaBN().setOnAction(e -> agregarServicioRapido(ServicioRapido.COPIA_BN));
+        vista.getBtnSrvImpresionColor().setOnAction(e -> agregarServicioRapido(ServicioRapido.IMPRESION_COLOR));
+        vista.getBtnSrvEngargolado().setOnAction(e -> agregarServicioRapido(ServicioRapido.ENGARGOLADO));
+        vista.getBtnSrvEnmicado().setOnAction(e -> agregarServicioRapido(ServicioRapido.ENMICADO));
 
         vista.getBtnAgregar().setOnAction(e -> {
             String codigo = vista.getTxtCodigoBarras().getText().trim();
@@ -453,41 +422,19 @@ public class Controlador {
     }
 
     private void cobrarVentaActual() {
-        if (servicioVentas.getCarrito().isEmpty()) {
-            mostrarAlerta("Venta Vacía", "No hay artículos", "Agregue productos antes de cobrar.", AlertType.WARNING);
-            return;
-        }
         String metodoPago = vista.getCmbMetodoPago().getValue();
-        double pagaCon;
-        if ("Efectivo".equalsIgnoreCase(metodoPago)) {
-            String textoPago = vista.getTxtPagaCon().getText().trim();
-            if (textoPago.isEmpty()) {
-                mostrarAlerta("Cobro en Efectivo", "Monto Faltante", "Ingrese con cuánto paga el cliente.", AlertType.WARNING);
-                vista.getTxtPagaCon().requestFocus();
-                return;
-            }
-            try {
-                pagaCon = Double.parseDouble(textoPago);
-            } catch (NumberFormatException ex) {
-                mostrarAlerta("Error", "Monto Inválido", "Ingrese un valor numérico correcto.", AlertType.ERROR);
-                return;
-            }
-        } else {
-            pagaCon = servicioVentas.calcularTotal();
-        }
+        String textoPago = vista.getTxtPagaCon().getText();
+        boolean emitirTicket = vista.getChkTicket().isSelected();
 
         try {
-            boolean emitirTicket = vista.getChkTicket().isSelected();
-            Venta ventaRealizada = servicioVentas.liquidarVenta(metodoPago, pagaCon, emitirTicket);
+            Venta ventaRealizada = servicioVentas.liquidarVenta(metodoPago, textoPago, emitirTicket);
             inventarioSucio = true;
             actualizarAlertaStock();
 
             if (emitirTicket) {
-                String textoTicket = servicioVentas.getUltimoTicketGenerado() != null
-                    ? servicioVentas.getUltimoTicketGenerado()
-                    : servicioVentas.generarTextoTicket(ventaRealizada);
                 mostrarDialogoDocumentoTexto("Venta Concluida con Éxito", ventaRealizada.generarResumen(),
-                    textoTicket, "Ticket_" + ventaRealizada.getFolio() + ".txt");
+                    servicioVentas.obtenerTicketVenta(ventaRealizada),
+                    "Ticket_" + ventaRealizada.getFolio() + ".txt", false);
             } else {
                 mostrarAlerta("Venta Concluida con Éxito", ventaRealizada.generarResumen(),
                     "Transacción registrada correctamente en la base de datos.", AlertType.INFORMATION);
@@ -497,12 +444,15 @@ public class Controlador {
             vista.getLblMensajeEstado().setText("Venta " + ventaRealizada.getFolio() + " completada con éxito.");
         } catch (IllegalArgumentException ex) {
             mostrarAlerta("Cobro Denegado", "No es posible liquidar", ex.getMessage(), AlertType.WARNING);
+            if (servicioVentas.esPagoEnEfectivo(metodoPago) && textoPago.trim().isEmpty()) {
+                vista.getTxtPagaCon().requestFocus();
+            }
         } catch (IllegalStateException ex) {
             mostrarAlerta("Error de Persistencia", "Transacción revertida", ex.getMessage(), AlertType.ERROR);
         }
     }
 
-    // ==================== PRODUCTOS, CATEGORIAS E IMAGENES ====================
+    // Productos, categorias e imagenes
 
     private void configurarEventosProductos() {
         vista.getTblCatalogoProductos().getSelectionModel().selectedItemProperty().addListener(
@@ -536,7 +486,7 @@ public class Controlador {
             vista.getTxtBuscarCatalogo().clear();
             vista.getCmbFiltroCategoria().getSelectionModel().selectFirst();
             cargarSubcategoriasEnCombo(vista.getCmbFiltroSubcategoria(), vista.getCmbFiltroCategoria().getValue());
-            servicioProductos.filtrar("", "Todas las categorías", "Todas");
+            servicioProductos.filtrar("", ServicioProductos.OPCION_TODAS_CATEGORIAS, ServicioProductos.OPCION_TODAS_SUBCATEGORIAS);
             servicioProductos.recargarProductos();
             catalogoSucio = false;
             actualizarContadorCatalogo();
@@ -576,9 +526,7 @@ public class Controlador {
     }
 
     private void recargarCombosCategorias() {
-        List<String> opciones = new ArrayList<>();
-        opciones.add("Todas las categorías");
-        opciones.addAll(servicioProductos.obtenerNombresCategorias());
+        List<String> opciones = servicioProductos.obtenerCategoriasConTodas();
 
         actualizarComboManteniendoSeleccion(vista.getCmbFiltroCategoria(), opciones);
         cargarSubcategoriasEnCombo(vista.getCmbFiltroSubcategoria(), vista.getCmbFiltroCategoria().getValue());
@@ -601,10 +549,7 @@ public class Controlador {
 
     private void cargarSubcategoriasEnCombo(ComboBox<String> combo, String categoria) {
         if (combo == null) return;
-        List<String> opciones = new ArrayList<>();
-        opciones.add("Todas");
-        opciones.addAll(servicioProductos.obtenerSubcategorias(categoria));
-        combo.setItems(FXCollections.observableArrayList(opciones));
+        combo.setItems(FXCollections.observableArrayList(servicioProductos.obtenerSubcategoriasConTodas(categoria)));
         combo.getSelectionModel().selectFirst();
     }
 
@@ -673,7 +618,7 @@ public class Controlador {
         btnCatNueva.setOnAction(ev -> pedirTexto("Nueva Categoría", "Registrar categoría de papelería", "Nombre:", "")
             .ifPresent(nombre -> {
                 String desc = pedirTexto("Nueva Categoría", "Descripción de '" + nombre.trim() + "'",
-                    "Descripción:", "Categoría de " + nombre.trim()).orElse("Categoría de " + nombre.trim());
+                    "Descripción:", "").orElse("");
                 try {
                     servicioProductos.crearCategoria(nombre, desc);
                     refrescarCats.run();
@@ -793,7 +738,6 @@ public class Controlador {
 
         try {
             String nombreGuardado = servicioProductos.asignarImagenProducto(sel, archivoElegido);
-            cacheImagenes.remove(nombreGuardado);
             vista.getTblCatalogoProductos().refresh();
             vista.getTblCatalogoProductos().getSelectionModel().select(sel);
             actualizarVistaPreviaProducto(sel);
@@ -829,7 +773,7 @@ public class Controlador {
         Runnable actualizarSubcats = () -> {
             List<String> subcategorias = servicioProductos.obtenerSubcategorias(cmbCategoria.getValue());
             cmbSubcategoria.setItems(FXCollections.observableArrayList(subcategorias));
-            String inicial = subcategorias.isEmpty() ? "General" : subcategorias.get(0);
+            String inicial = servicioProductos.obtenerSubcategoriaInicial(cmbCategoria.getValue());
             cmbSubcategoria.setValue(inicial);
             cmbSubcategoria.getEditor().setText(inicial);
         };
@@ -840,7 +784,7 @@ public class Controlador {
         TextField txtStockMinimo = new TextField("5");
 
         String imagenInicial = (existente != null && existente.getImagen() != null && !existente.getImagen().trim().isEmpty())
-            ? existente.getImagen().trim() : "default.png";
+            ? existente.getImagen().trim() : ServicioProductos.IMAGEN_DEFECTO;
         TextField txtImagen = new TextField(imagenInicial);
         txtImagen.setEditable(false);
         File[] archivoImagenElegido = { null };
@@ -911,13 +855,8 @@ public class Controlador {
                     ? textoSubcat.trim() : cmbSubcategoria.getValue();
 
                 if (existente == null) {
-                    servicioProductos.registrarProducto(txtCodigo.getText(), txtNombre.getText(),
-                        cmbCategoria.getValue(), subcategoria, precio, stock, stockMinimo, "default.png");
-                    Producto creado = servicioProductos.buscarPorCodigo(txtCodigo.getText());
-                    if (creado != null && archivoImagenElegido[0] != null) {
-                        String guardada = servicioProductos.asignarImagenProducto(creado, archivoImagenElegido[0]);
-                        cacheImagenes.remove(guardada);
-                    }
+                    Producto creado = servicioProductos.registrarProductoConImagen(txtCodigo.getText(), txtNombre.getText(),
+                        cmbCategoria.getValue(), subcategoria, precio, stock, stockMinimo, archivoImagenElegido[0]);
                     aplicarFiltroCatalogo(false);
                     if (creado != null) {
                         vista.getTblCatalogoProductos().getSelectionModel().select(creado);
@@ -925,12 +864,8 @@ public class Controlador {
                     }
                     vista.getLblMensajeEstado().setText("Nuevo producto registrado con éxito.");
                 } else {
-                    servicioProductos.modificarProducto(existente, txtNombre.getText(), cmbCategoria.getValue(),
-                        subcategoria, precio, stock, stockMinimo, cmbEstado.getValue(), existente.getImagen());
-                    if (archivoImagenElegido[0] != null) {
-                        String guardada = servicioProductos.asignarImagenProducto(existente, archivoImagenElegido[0]);
-                        cacheImagenes.remove(guardada);
-                    }
+                    servicioProductos.modificarProductoConImagen(existente, txtNombre.getText(), cmbCategoria.getValue(),
+                        subcategoria, precio, stock, stockMinimo, cmbEstado.getValue(), archivoImagenElegido[0]);
                     aplicarFiltroCatalogo(false);
                     vista.getTblCatalogoProductos().refresh();
                     vista.getTblCatalogoProductos().getSelectionModel().select(existente);
@@ -948,7 +883,7 @@ public class Controlador {
         }
     }
 
-    // ==================== INVENTARIO ====================
+    // Inventario
 
     private void configurarEventosInventario() {
         vista.getCmbFiltroInventario().setOnAction(e -> {
@@ -990,7 +925,7 @@ public class Controlador {
 
         vista.getBtnEntradaStock().setOnAction(e -> {
             MovimientoInventario sel = vista.getTblInventario().getSelectionModel().getSelectedItem();
-            mostrarDialogoMovimientoInventario("Entrada", sel, "Compra a proveedor", "10");
+            mostrarDialogoMovimientoInventario(TipoMovimiento.ENTRADA, sel);
         });
         vista.getBtnSalidaStock().setOnAction(e -> {
             MovimientoInventario sel = vista.getTblInventario().getSelectionModel().getSelectedItem();
@@ -998,7 +933,7 @@ public class Controlador {
                 mostrarAlerta("Inventario", "Selección Requerida", "Seleccione un producto para registrar salida.", AlertType.WARNING);
                 return;
             }
-            mostrarDialogoMovimientoInventario("Salida", sel, "Merma / daño", "1");
+            mostrarDialogoMovimientoInventario(TipoMovimiento.SALIDA, sel);
         });
         vista.getBtnAjusteStock().setOnAction(e -> {
             MovimientoInventario sel = vista.getTblInventario().getSelectionModel().getSelectedItem();
@@ -1006,7 +941,7 @@ public class Controlador {
                 mostrarAlerta("Inventario", "Selección Requerida", "Seleccione un producto para ajustar conteo.", AlertType.WARNING);
                 return;
             }
-            mostrarDialogoMovimientoInventario("Ajuste", sel, "Auditoría de inventario", String.valueOf(sel.getExistencias()));
+            mostrarDialogoMovimientoInventario(TipoMovimiento.AJUSTE, sel);
         });
         vista.getBtnGenerarReporteStock().setOnAction(e -> {
             seleccionarPestana(vista.getTabReportes());
@@ -1015,13 +950,17 @@ public class Controlador {
         });
     }
 
-    private void mostrarDialogoMovimientoInventario(String tipo, MovimientoInventario sel,
-                                                    String motivoSugerido, String cantidadInicial) {
+    private void mostrarDialogoMovimientoInventario(TipoMovimiento tipo, MovimientoInventario sel) {
+        String etiqueta = tipo.getEtiqueta();
+        String cantidadInicial = (tipo == TipoMovimiento.AJUSTE && sel != null)
+            ? String.valueOf(sel.getExistencias())
+            : tipo.getCantidadSugerida();
+
         Dialog<ButtonType> dialogo = new Dialog<>();
-        dialogo.setTitle(tipo + " de Inventario");
+        dialogo.setTitle(etiqueta + " de Inventario");
         dialogo.setHeaderText(sel != null
-            ? tipo + " para: " + sel.getProducto() + " (Stock actual: " + sel.getExistencias() + ")"
-            : "Registrar " + tipo.toLowerCase() + " de mercancía");
+            ? etiqueta + " para: " + sel.getProducto() + " (Stock actual: " + sel.getExistencias() + ")"
+            : "Registrar " + etiqueta.toLowerCase(Locale.ROOT) + " de mercancía");
 
         GridPane formulario = new GridPane();
         formulario.setHgap(10);
@@ -1030,14 +969,14 @@ public class Controlador {
 
         TextField txtCodigo = new TextField(sel != null ? sel.getCodigo() : "");
         txtCodigo.setPromptText("Ej. PAP-0001");
-        if (sel != null && !"Entrada".equalsIgnoreCase(tipo)) txtCodigo.setEditable(false);
+        if (sel != null && tipo != TipoMovimiento.ENTRADA) txtCodigo.setEditable(false);
 
         TextField txtCantidadMov = new TextField(cantidadInicial);
-        TextField txtMotivo = new TextField(motivoSugerido);
+        TextField txtMotivo = new TextField(tipo.getMotivoSugerido());
         txtMotivo.setPrefWidth(250);
 
         formulario.add(new Label("Código:"), 0, 0); formulario.add(txtCodigo, 1, 0);
-        formulario.add(new Label("Ajuste".equalsIgnoreCase(tipo) ? "Existencias físicas:" : "Cantidad:"), 0, 1);
+        formulario.add(new Label(tipo == TipoMovimiento.AJUSTE ? "Existencias físicas:" : "Cantidad:"), 0, 1);
         formulario.add(txtCantidadMov, 1, 1);
         formulario.add(new Label("Motivo:"), 0, 2); formulario.add(txtMotivo, 1, 2);
 
@@ -1047,20 +986,9 @@ public class Controlador {
         Optional<ButtonType> resultado = dialogo.showAndWait();
         if (resultado.isPresent() && resultado.get() == ButtonType.OK) {
             try {
-                String codigo = txtCodigo.getText().trim();
                 int valor = Integer.parseInt(txtCantidadMov.getText().trim());
-                String motivo = txtMotivo.getText().trim();
-
-                if ("Entrada".equalsIgnoreCase(tipo)) {
-                    servicioInventario.registrarEntrada(codigo, valor, motivo);
-                    vista.getLblMensajeEstado().setText("Entrada de " + valor + " unidades registrada para " + codigo + ".");
-                } else if ("Salida".equalsIgnoreCase(tipo)) {
-                    servicioInventario.registrarSalida(codigo, valor, motivo);
-                    vista.getLblMensajeEstado().setText("Salida de " + valor + " unidades registrada para " + codigo + ".");
-                } else {
-                    servicioInventario.registrarAjuste(codigo, valor, motivo);
-                    vista.getLblMensajeEstado().setText("Ajuste físico actualizado a " + valor + " piezas para " + codigo + ".");
-                }
+                String mensaje = servicioInventario.registrarMovimiento(tipo, txtCodigo.getText(), valor, txtMotivo.getText());
+                vista.getLblMensajeEstado().setText(mensaje);
                 inventarioSucio = false;
                 actualizarAlertaStock();
             } catch (NumberFormatException ex) {
@@ -1071,7 +999,7 @@ public class Controlador {
         }
     }
 
-    // ==================== DEVOLUCIONES ====================
+    // Devoluciones
 
     private void configurarEventosDevoluciones() {
         vista.getTxtFolioDevolucion().setOnAction(e -> vista.getBtnBuscarTicketDevolucion().fire());
@@ -1118,16 +1046,14 @@ public class Controlador {
                     String.valueOf(disponible)).ifPresent(textoCant -> {
                         try {
                             int cantidad = Integer.parseInt(textoCant.trim());
-                            if (cantidad < 0 || cantidad > disponible) {
-                                mostrarAlerta("Cantidad Inválida", "Rango excedido", "Debe ser entre 0 y " + disponible, AlertType.WARNING);
-                                return;
-                            }
-                            sel.setCantDevolver(cantidad);
+                            servicioDevoluciones.actualizarCantidadDevolver(sel, cantidad);
                             vista.getTblDevoluciones().refresh();
                             vista.getLblMensajeEstado().setText("Reembolso acumulado (con IVA/desc.): "
                                 + formatearMoneda(servicioDevoluciones.calcularTotalReembolso()));
                         } catch (NumberFormatException ex) {
                             mostrarAlerta("Error", "Número Inválido", "Ingrese un número entero.", AlertType.ERROR);
+                        } catch (IllegalArgumentException ex) {
+                            mostrarAlerta("Cantidad Inválida", "Rango excedido", ex.getMessage(), AlertType.WARNING);
                         }
                     });
             }
@@ -1145,7 +1071,7 @@ public class Controlador {
 
                 mostrarDialogoDocumentoTexto("Devolución Exitosa", devolucion.generarResumen(),
                     servicioDevoluciones.generarTextoComprobante(devolucion),
-                    "Comprobante_" + devolucion.getFolioDevolucion() + ".txt");
+                    "Comprobante_" + devolucion.getFolioDevolucion() + ".txt", true);
 
                 vista.getTxtFolioDevolucion().clear();
                 vista.getLblInfoTicketDevolucion().setText("Ticket no consultado");
@@ -1158,7 +1084,7 @@ public class Controlador {
         });
     }
 
-    // ==================== REPORTES (JASPERREPORTS POO + CACHE DE PAGINAS) ====================
+    // Reportes
 
     private void configurarEventosReportes() {
         vista.getCmbCategoriaReporte().setOnAction(e ->
@@ -1168,26 +1094,22 @@ public class Controlador {
         vista.getBtnExportarPDF().setOnAction(e -> solicitarYExportarPdf());
 
         vista.getBtnPaginaAnterior().setOnAction(e -> {
-            if (ultimoJasperPrint != null && paginaActualReporte > 0) {
-                paginaActualReporte--;
+            if (reporteActual != null && reporteActual.paginaAnterior()) {
                 mostrarPaginaReporteActual();
             }
         });
         vista.getBtnPaginaSiguiente().setOnAction(e -> {
-            if (ultimoJasperPrint != null && paginaActualReporte < ultimoJasperPrint.getPages().size() - 1) {
-                paginaActualReporte++;
+            if (reporteActual != null && reporteActual.paginaSiguiente()) {
                 mostrarPaginaReporteActual();
             }
         });
         vista.getBtnZoomMenos().setOnAction(e -> {
-            if (ultimoJasperPrint != null && zoomReporte > 0.75f) {
-                zoomReporte = Math.max(0.75f, zoomReporte - 0.2f);
+            if (reporteActual != null && reporteActual.disminuirZoom()) {
                 mostrarPaginaReporteActual();
             }
         });
         vista.getBtnZoomMas().setOnAction(e -> {
-            if (ultimoJasperPrint != null && zoomReporte < 2.5f) {
-                zoomReporte = Math.min(2.5f, zoomReporte + 0.2f);
+            if (reporteActual != null && reporteActual.aumentarZoom()) {
                 mostrarPaginaReporteActual();
             }
         });
@@ -1198,7 +1120,8 @@ public class Controlador {
         LocalDate fechaInicio = vista.getDpFechaInicio().getValue();
         LocalDate fechaFin = vista.getDpFechaFin().getValue();
         String categoria = vista.getCmbCategoriaReporte().getValue();
-        String subcategoria = vista.getCmbSubcategoriaReporte() != null ? vista.getCmbSubcategoriaReporte().getValue() : "Todas";
+        String subcategoria = vista.getCmbSubcategoriaReporte() != null
+            ? vista.getCmbSubcategoriaReporte().getValue() : ServicioProductos.OPCION_TODAS_SUBCATEGORIAS;
         return ReporteJasper.crear(tipoReporte, fechaInicio, fechaFin, categoria, subcategoria);
     }
 
@@ -1211,13 +1134,10 @@ public class Controlador {
 
         File destino = selector.showSaveDialog(vista.getBtnExportarPDF().getScene().getWindow());
         if (destino == null) return;
-        if (!destino.getName().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            destino = new File(destino.getParentFile(), destino.getName() + ".pdf");
-        }
         ejecutarTareaReporte(reporte, destino);
     }
 
-    // Tarea unificada para vista previa y exportacion PDF
+    // Tarea unificada en segundo plano para vista previa y exportacion PDF
     private void ejecutarTareaReporte(ReporteJasper reporte, File archivoPdfDestino) {
         boolean exportarPdf = (archivoPdfDestino != null);
         vista.getBtnVistaPreviaReporte().setDisable(true);
@@ -1226,34 +1146,29 @@ public class Controlador {
             ? "Exportando PDF con JasperReports..."
             : "Compilando y generando reporte con JasperReports...");
 
-        Task<JasperPrint> tarea = new Task<>() {
+        Task<Void> tarea = new Task<>() {
             @Override
-            protected JasperPrint call() throws Exception {
-                IReporte reporteInterfaz = reporte;
-                JasperPrint impresion = reporteInterfaz.generar(repositorio.obtenerConexionJDBC());
-                if (exportarPdf) {
-                    reporteInterfaz.exportarPdf(impresion, archivoPdfDestino);
-                }
-                return impresion;
+            protected Void call() throws Exception {
+                reporte.ejecutar(archivoPdfDestino);
+                return null;
             }
         };
 
         tarea.setOnSucceeded(ev -> {
-            ultimoJasperPrint = tarea.getValue();
-            cachePaginasReporte.clear();
-            if (exportarPdf) ultimoPdfExportado = archivoPdfDestino;
-            paginaActualReporte = 0;
+            reporteActual = reporte;
             mostrarPaginaReporteActual();
-            vista.getTxtDetallesReporte().setText(reporte.construirResumenDetalles(ultimoJasperPrint, ultimoPdfExportado));
+            vista.getTxtDetallesReporte().setText(reporteActual.construirResumenDetalles());
 
             if (exportarPdf) {
-                vista.getLblEstadoReporte().setText("PDF exportado: " + archivoPdfDestino.getName());
+                File pdfFinal = reporteActual.getUltimoPdfExportado();
+                String nombrePdf = pdfFinal != null ? pdfFinal.getName() : archivoPdfDestino.getName();
+                String rutaPdf = pdfFinal != null ? pdfFinal.getAbsolutePath() : archivoPdfDestino.getAbsolutePath();
+                vista.getLblEstadoReporte().setText("PDF exportado: " + nombrePdf);
                 mostrarAlerta("Exportación Exitosa", "Reporte PDF generado con JasperReports",
-                    "Archivo guardado en:\n" + archivoPdfDestino.getAbsolutePath(), AlertType.INFORMATION);
+                    "Archivo guardado en:\n" + rutaPdf, AlertType.INFORMATION);
             } else {
-                int paginas = (ultimoJasperPrint != null && ultimoJasperPrint.getPages() != null)
-                    ? ultimoJasperPrint.getPages().size() : 0;
-                vista.getLblEstadoReporte().setText("Vista previa lista (" + paginas + " pág.): " + reporte.getNombre());
+                vista.getLblEstadoReporte().setText(
+                    "Vista previa lista (" + reporteActual.getTotalPaginas() + " pág.): " + reporteActual.getNombre());
             }
             vista.getBtnVistaPreviaReporte().setDisable(false);
             vista.getBtnExportarPDF().setDisable(false);
@@ -1277,7 +1192,7 @@ public class Controlador {
     }
 
     private void mostrarPaginaReporteActual() {
-        if (ultimoJasperPrint == null || ultimoJasperPrint.getPages() == null || ultimoJasperPrint.getPages().isEmpty()) {
+        if (reporteActual == null || !reporteActual.tienePaginas()) {
             vista.getImgVistaPreviaReporte().setImage(null);
             vista.getLblPaginacionReporte().setText("Página 0 de 0");
             vista.getBtnPaginaAnterior().setDisable(true);
@@ -1286,28 +1201,22 @@ public class Controlador {
             vista.getBtnZoomMas().setDisable(true);
             return;
         }
-        int totalPaginas = ultimoJasperPrint.getPages().size();
-        paginaActualReporte = Math.max(0, Math.min(paginaActualReporte, totalPaginas - 1));
-
-        String claveCache = paginaActualReporte + "@" + Math.round(zoomReporte * 100);
-        Image imgPagina = cachePaginasReporte.get(claveCache);
-        if (imgPagina == null) {
-            try {
-                imgPagina = ReporteBase.renderizarPaginaJavaFX(ultimoJasperPrint, paginaActualReporte, zoomReporte);
-                if (imgPagina != null) cachePaginasReporte.put(claveCache, imgPagina);
-            } catch (Exception ex) {
-                mostrarAlerta("Vista Previa", "Error al renderizar página", ex.getMessage(), AlertType.ERROR);
-            }
+        Image imgPagina = null;
+        try {
+            imgPagina = reporteActual.renderizarPaginaActual();
+        } catch (Exception ex) {
+            mostrarAlerta("Vista Previa", "Error al renderizar página", ex.getMessage(), AlertType.ERROR);
         }
         vista.getImgVistaPreviaReporte().setImage(imgPagina);
-        vista.getLblPaginacionReporte().setText("Página " + (paginaActualReporte + 1) + " de " + totalPaginas);
-        vista.getBtnPaginaAnterior().setDisable(paginaActualReporte <= 0);
-        vista.getBtnPaginaSiguiente().setDisable(paginaActualReporte >= totalPaginas - 1);
+        vista.getLblPaginacionReporte().setText(
+            "Página " + (reporteActual.getPaginaActual() + 1) + " de " + reporteActual.getTotalPaginas());
+        vista.getBtnPaginaAnterior().setDisable(!reporteActual.puedeRetrocederPagina());
+        vista.getBtnPaginaSiguiente().setDisable(!reporteActual.puedeAvanzarPagina());
         vista.getBtnZoomMenos().setDisable(false);
         vista.getBtnZoomMas().setDisable(false);
     }
 
-    // ==================== AUXILIARES ====================
+    // Auxiliares
 
     private void seleccionarPestana(Tab pestana) {
         vista.getTabPanePrincipal().getSelectionModel().select(pestana);
@@ -1323,9 +1232,9 @@ public class Controlador {
         }
     }
 
-    private void agregarServicioRapido(String codigo, String nombre, double precio) {
+    private void agregarServicioRapido(ServicioRapido servicio) {
         int cantidad = leerCantidadSolicitada();
-        String msg = servicioVentas.agregarServicioRapido(codigo, nombre, precio, cantidad);
+        String msg = servicioVentas.agregarServicioRapido(servicio, cantidad);
         vista.getTxtCantidad().setText("1");
         vista.getTblProductos().refresh();
         recalcularTotalesVenta();
@@ -1343,17 +1252,8 @@ public class Controlador {
     }
 
     private void calcularCambio() {
-        try {
-            String textoPago = vista.getTxtPagaCon().getText().trim();
-            if (textoPago.isEmpty()) {
-                vista.getLblCambio().setText(formatearMoneda(0.0));
-                return;
-            }
-            double cambio = Math.max(0.0, Double.parseDouble(textoPago) - servicioVentas.calcularTotal());
-            vista.getLblCambio().setText(formatearMoneda(cambio));
-        } catch (NumberFormatException ex) {
-            vista.getLblCambio().setText(formatearMoneda(0.0));
-        }
+        double cambio = servicioVentas.calcularCambio(vista.getTxtPagaCon().getText());
+        vista.getLblCambio().setText(formatearMoneda(cambio));
     }
 
     private void actualizarAlertaStock() {
@@ -1393,38 +1293,9 @@ public class Controlador {
         String ruta = producto.getImagen();
         vista.getLblPreviewImagenRuta().setText("Imagen: " + (ruta != null && !ruta.isEmpty() ? ruta : "Sin asignar"));
 
-        Image imagen = cargarImagenProducto(ruta);
+        Image imagen = servicioProductos.cargarImagenProducto(ruta);
         vista.getImgProductoPreview().setImage(imagen);
         vista.getLblPreviewSinImagen().setVisible(imagen == null);
-    }
-
-    // Carga con cache LRU y decodificacion asincrona en segundo plano (backgroundLoading = true)
-    private Image cargarImagenProducto(String ruta) {
-        if (ruta == null || ruta.trim().isEmpty()) return null;
-        String clave = ruta.trim();
-        Image enCache = cacheImagenes.get(clave);
-        if (enCache != null && !enCache.isError()) {
-            return enCache;
-        }
-
-        try {
-            String uri = null;
-            File archivo = new File(clave);
-            if (!archivo.exists()) archivo = new File("imagenes", clave);
-            if (archivo.exists() && archivo.isFile()) {
-                uri = archivo.toURI().toString();
-            } else {
-                URL recurso = getClass().getResource("/application/vista/imagenes/" + clave);
-                if (recurso != null) uri = recurso.toExternalForm();
-            }
-            if (uri != null) {
-                Image imagen = new Image(uri, 182, 146, true, true, true);
-                cacheImagenes.put(clave, imagen);
-                return imagen;
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
     }
 
     private void actualizarContadorCatalogo() {
@@ -1455,7 +1326,8 @@ public class Controlador {
         return respuesta.isPresent() && respuesta.get() == ButtonType.YES;
     }
 
-    private void mostrarDialogoDocumentoTexto(String titulo, String cabecera, String contenido, String nombreArchivo) {
+    private void mostrarDialogoDocumentoTexto(String titulo, String cabecera, String contenido,
+                                              String nombreArchivo, boolean esDevolucion) {
         Dialog<ButtonType> dialogo = new Dialog<>();
         dialogo.setTitle(titulo);
         dialogo.setHeaderText(cabecera);
@@ -1480,7 +1352,11 @@ public class Controlador {
             File destino = selector.showSaveDialog(dialogo.getDialogPane().getScene().getWindow());
             if (destino != null) {
                 try {
-                    Files.writeString(destino.toPath(), contenido, StandardCharsets.UTF_8);
+                    if (esDevolucion) {
+                        servicioDevoluciones.guardarComprobanteTexto(destino, contenido);
+                    } else {
+                        servicioVentas.guardarDocumentoTexto(destino, contenido);
+                    }
                     mostrarAlerta("Archivo Guardado", "Documento exportado", "Guardado en:\n" + destino.getAbsolutePath(), AlertType.INFORMATION);
                 } catch (IOException ex) {
                     mostrarAlerta("Error", "No se pudo guardar el archivo", ex.getMessage(), AlertType.ERROR);

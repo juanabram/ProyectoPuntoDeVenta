@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,8 +38,19 @@ public abstract class ReporteBase implements IReporte {
     private static final DateTimeFormatter FMT_FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
     private static final Map<String, JasperReport> CACHE_COMPILADOS = new ConcurrentHashMap<>();
 
+    private static final float ZOOM_INICIAL = 1.35f;
+    private static final float ZOOM_MINIMO = 0.75f;
+    private static final float ZOOM_MAXIMO = 2.50f;
+    private static final float ZOOM_PASO = 0.20f;
+
     protected final LocalDate fechaInicio;
     protected final LocalDate fechaFin;
+
+    private final Map<String, javafx.scene.image.Image> cachePaginas = new HashMap<>();
+    private JasperPrint impresionActual;
+    private int paginaActual = 0;
+    private float zoomActual = ZOOM_INICIAL;
+    private File ultimoPdfExportado;
 
     protected ReporteBase(LocalDate fechaInicio, LocalDate fechaFin) {
         if (fechaInicio != null && fechaFin != null && fechaFin.isBefore(fechaInicio)) {
@@ -124,6 +136,97 @@ public abstract class ReporteBase implements IReporte {
             .replaceAll("[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+", "_")
             .replaceAll("^_|_$", "");
         return base + "_" + LocalDate.now().format(FMT_ARCHIVO_FECHA) + ".pdf";
+    }
+
+    public JasperPrint generar() throws JRException {
+        return generar(RepositorioDatos.getInstancia().obtenerConexionJDBC());
+    }
+
+    public static File normalizarArchivoPdf(File destino) {
+        if (destino == null) return null;
+        if (!destino.getName().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            return new File(destino.getParentFile(), destino.getName() + ".pdf");
+        }
+        return destino;
+    }
+
+    // Genera el reporte con la conexion activa y opcionalmente exporta a PDF
+    public void ejecutar(File archivoPdfDestino) throws JRException {
+        JasperPrint impresion = generar();
+        File destinoFinal = normalizarArchivoPdf(archivoPdfDestino);
+        if (destinoFinal != null) {
+            exportarPdf(impresion, destinoFinal);
+            this.ultimoPdfExportado = destinoFinal;
+        }
+        this.impresionActual = impresion;
+        this.cachePaginas.clear();
+        this.paginaActual = 0;
+    }
+
+    public boolean tienePaginas() {
+        return getTotalPaginas() > 0;
+    }
+
+    public int getTotalPaginas() {
+        return (impresionActual != null && impresionActual.getPages() != null)
+            ? impresionActual.getPages().size() : 0;
+    }
+
+    public int getPaginaActual() {
+        return paginaActual;
+    }
+
+    public File getUltimoPdfExportado() {
+        return ultimoPdfExportado;
+    }
+
+    public boolean puedeRetrocederPagina() {
+        return tienePaginas() && paginaActual > 0;
+    }
+
+    public boolean puedeAvanzarPagina() {
+        return tienePaginas() && paginaActual < getTotalPaginas() - 1;
+    }
+
+    public boolean paginaAnterior() {
+        if (!puedeRetrocederPagina()) return false;
+        paginaActual--;
+        return true;
+    }
+
+    public boolean paginaSiguiente() {
+        if (!puedeAvanzarPagina()) return false;
+        paginaActual++;
+        return true;
+    }
+
+    public boolean disminuirZoom() {
+        if (!tienePaginas() || zoomActual <= ZOOM_MINIMO) return false;
+        zoomActual = Math.max(ZOOM_MINIMO, zoomActual - ZOOM_PASO);
+        return true;
+    }
+
+    public boolean aumentarZoom() {
+        if (!tienePaginas() || zoomActual >= ZOOM_MAXIMO) return false;
+        zoomActual = Math.min(ZOOM_MAXIMO, zoomActual + ZOOM_PASO);
+        return true;
+    }
+
+    public javafx.scene.image.Image renderizarPaginaActual() throws JRException, IOException {
+        if (!tienePaginas()) return null;
+        int total = getTotalPaginas();
+        paginaActual = Math.max(0, Math.min(paginaActual, total - 1));
+        String clave = paginaActual + "@" + Math.round(zoomActual * 100);
+        javafx.scene.image.Image imagen = cachePaginas.get(clave);
+        if (imagen == null) {
+            imagen = renderizarPaginaJavaFX(impresionActual, paginaActual, zoomActual);
+            if (imagen != null) cachePaginas.put(clave, imagen);
+        }
+        return imagen;
+    }
+
+    public String construirResumenDetalles() {
+        return construirResumenDetalles(impresionActual, ultimoPdfExportado);
     }
 
     public String construirResumenDetalles(JasperPrint impresion, File ultimoPdfExportado) {

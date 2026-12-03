@@ -23,8 +23,6 @@ import javafx.scene.control.Tooltip;
 // Todas las consultas (que pueden usar red) se ejecutan en hilos de fondo para no congelar JavaFX.
 public class ControladorIA {
 
-    private static final int HORIZONTE_DIAS = 14;
-
     private final VistaControlador vista;
     private final ServicioVentas servicioVentas;
     private final ServicioInteligenciaNegocio servicio;
@@ -112,7 +110,7 @@ public class ControladorIA {
         Task<List<SugerenciaReabastecimiento>> tarea = new Task<>() {
             @Override
             protected List<SugerenciaReabastecimiento> call() {
-                return servicio.calcularReabastecimientoSugerido(HORIZONTE_DIAS);
+                return servicio.calcularReabastecimientoSugerido();
             }
         };
         tarea.setOnSucceeded(e -> {
@@ -191,11 +189,7 @@ public class ControladorIA {
     }
 
     private void actualizarRecomendaciones() {
-        List<String> codigos = servicioVentas.getCarrito().stream()
-            .map(ItemVenta::getCodigo)
-            .filter(c -> c != null && !c.toUpperCase(Locale.ROOT).startsWith("SRV-"))
-            .distinct()
-            .toList();
+        List<String> codigos = servicioVentas.obtenerCodigosProductosEnCarrito();
         int version = versionRecomendaciones.incrementAndGet();
         if (codigos.isEmpty()) {
             ocultarRecomendaciones();

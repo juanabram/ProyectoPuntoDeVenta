@@ -1,5 +1,6 @@
 package application.modelo.servicio;
 
+import java.util.List;
 import application.modelo.MovimientoInventario;
 import application.modelo.Producto;
 import application.modelo.datos.RepositorioDatos;
@@ -12,6 +13,27 @@ public class ServicioInventario {
     public static final String FILTRO_TODAS = "Todas las existencias";
     public static final String FILTRO_NORMAL = "Solo productos con stock normal";
     public static final String FILTRO_CRITICO = "Solo productos con stock crítico";
+    public static final List<String> OPCIONES_FILTRO = List.of(FILTRO_TODAS, FILTRO_NORMAL, FILTRO_CRITICO);
+
+    public enum TipoMovimiento {
+        ENTRADA("Entrada", "Compra a proveedor", "10"),
+        SALIDA("Salida", "Merma / daño", "1"),
+        AJUSTE("Ajuste", "Auditoría de inventario", "0");
+
+        private final String etiqueta;
+        private final String motivoSugerido;
+        private final String cantidadSugerida;
+
+        TipoMovimiento(String etiqueta, String motivoSugerido, String cantidadSugerida) {
+            this.etiqueta = etiqueta;
+            this.motivoSugerido = motivoSugerido;
+            this.cantidadSugerida = cantidadSugerida;
+        }
+
+        public String getEtiqueta() { return etiqueta; }
+        public String getMotivoSugerido() { return motivoSugerido; }
+        public String getCantidadSugerida() { return cantidadSugerida; }
+    }
 
     private final RepositorioDatos repo;
     private final ObservableList<MovimientoInventario> listaInventario = FXCollections.observableArrayList();
@@ -119,6 +141,27 @@ public class ServicioInventario {
             throw new IllegalStateException("No se pudo registrar el ajuste en la base de datos.");
         }
         recargarInventario(criterioFiltroActual);
+    }
+
+    public String registrarMovimiento(TipoMovimiento tipo, String codigo, int valor, String motivo) {
+        if (tipo == null) {
+            throw new IllegalArgumentException("Tipo de movimiento inválido.");
+        }
+        String codigoLimpio = codigo != null ? codigo.trim() : "";
+        return switch (tipo) {
+            case ENTRADA -> {
+                registrarEntrada(codigoLimpio, valor, motivo);
+                yield "Entrada de " + valor + " unidades registrada para " + codigoLimpio + ".";
+            }
+            case SALIDA -> {
+                registrarSalida(codigoLimpio, valor, motivo);
+                yield "Salida de " + valor + " unidades registrada para " + codigoLimpio + ".";
+            }
+            case AJUSTE -> {
+                registrarAjuste(codigoLimpio, valor, motivo);
+                yield "Ajuste físico actualizado a " + valor + " piezas para " + codigoLimpio + ".";
+            }
+        };
     }
 
     public int obtenerCantidadProductosCriticos() {

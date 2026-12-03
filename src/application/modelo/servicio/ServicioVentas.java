@@ -1,8 +1,13 @@
 package application.modelo.servicio;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import application.modelo.ItemVenta;
 import application.modelo.Producto;
 import application.modelo.Venta;
@@ -10,10 +15,37 @@ import application.modelo.datos.RepositorioDatos;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
-// Manejo del carrito, calculo de totales y cobro de ventas
+// Manejo del carrito, calculo de totales, pagos, servicios rapidos y cobro de ventas
 public class ServicioVentas {
 
     public static final double TASA_IVA = 0.16;
+    public static final String PREFIJO_SERVICIO = "SRV-";
+    public static final String METODO_EFECTIVO = "Efectivo";
+    public static final List<String> METODOS_PAGO = List.of(
+        METODO_EFECTIVO, "Tarjeta de Débito", "Tarjeta de Crédito", "Transferencia Bancaria"
+    );
+
+    // Servicios rapidos de papeleria disponibles en mostrador
+    public enum ServicioRapido {
+        COPIA_BN("SRV-COP-BN", "Copia Blanco y Negro", 1.50),
+        IMPRESION_COLOR("SRV-IMP-COL", "Impresión a Color", 5.00),
+        ENGARGOLADO("SRV-ENG", "Servicio de Engargolado", 35.00),
+        ENMICADO("SRV-ENM", "Servicio de Enmicado", 15.00);
+
+        private final String codigo;
+        private final String descripcion;
+        private final double precio;
+
+        ServicioRapido(String codigo, String descripcion, double precio) {
+            this.codigo = codigo;
+            this.descripcion = descripcion;
+            this.precio = precio;
+        }
+
+        public String getCodigo() { return codigo; }
+        public String getDescripcion() { return descripcion; }
+        public double getPrecio() { return precio; }
+    }
 
     private final RepositorioDatos repo;
     private final ObservableList<ItemVenta> carrito = FXCollections.observableArrayList();
@@ -33,6 +65,33 @@ public class ServicioVentas {
 
     public String getUltimoTicketGenerado() {
         return ultimoTicketGenerado;
+    }
+
+    public boolean esPagoEnEfectivo(String metodoPago) {
+        return METODO_EFECTIVO.equalsIgnoreCase(metodoPago != null ? metodoPago.trim() : "");
+    }
+
+    public double calcularCambio(double pagaCon) {
+        return redondear2(Math.max(0.0, pagaCon - calcularTotal()));
+    }
+
+    public double calcularCambio(String textoPagaCon) {
+        if (textoPagaCon == null || textoPagaCon.trim().isEmpty()) {
+            return 0.0;
+        }
+        try {
+            return calcularCambio(Double.parseDouble(textoPagaCon.trim()));
+        } catch (NumberFormatException ex) {
+            return 0.0;
+        }
+    }
+
+    public List<String> obtenerCodigosProductosEnCarrito() {
+        return carrito.stream()
+            .map(ItemVenta::getCodigo)
+            .filter(c -> c != null && !c.toUpperCase(Locale.ROOT).startsWith(PREFIJO_SERVICIO))
+            .distinct()
+            .toList();
     }
 
     private static double redondear2(double valor) {
@@ -159,24 +218,46 @@ public class ServicioVentas {
         return redondear2(base + calcularIVA());
     }
 
+    // Valida el texto de pago en efectivo y liquida la venta
+    public synchronized Venta liquidarVenta(String metodoPago, String textoPagaCon, boolean imprimirTicket) throws IllegalArgumentException {
+        if (carrito.isEmpty()) {
+            throw new IllegalArgumentException("Agregue productos antes de cobrar.");
+        }
+        double pagaCon;
+        if (esPagoEnEfectivo(metodoPago)) {
+            String limpio = textoPagaCon != null ? textoPagaCon.trim() : "";
+            if (limpio.isEmpty()) {
+                throw new IllegalArgumentException("Ingrese con cuánto paga el cliente.");
+            }
+            try {
+                pagaCon = Double.parseDouble(limpio);
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Ingrese un valor numérico correcto para el pago.");
+            }
+        } else {
+            pagaCon = calcularTotal();
+        }
+        return liquidarVenta(metodoPago, pagaCon, imprimirTicket);
+    }
+
     // Registra la venta de forma transaccional y limpia el carrito solo si la BD confirma
     public synchronized Venta liquidarVenta(String metodoPago, double pagaCon, boolean imprimirTicket) throws IllegalArgumentException {
         if (carrito.isEmpty()) {
             throw new IllegalArgumentException("El carrito de venta está vacío.");
         }
-        String metodo = (metodoPago != null && !metodoPago.trim().isEmpty()) ? metodoPago.trim() : "Efectivo";
+        String metodo = (metodoPago != null && !metodoPago.trim().isEmpty()) ? metodoPago.trim() : METODO_EFECTIVO;
         double subtotal = calcularSubtotal();
         double descuentos = calcularDescuentos();
         double iva = calcularIVA();
         double total = calcularTotal();
-        double montoRecibido = "Efectivo".equalsIgnoreCase(metodo) ? redondear2(pagaCon) : total;
+        double montoRecibido = esPagoEnEfectivo(metodo) ? redondear2(pagaCon) : total;
 
-        if ("Efectivo".equalsIgnoreCase(metodo) && montoRecibido < total) {
+        if (esPagoEnEfectivo(metodo) && montoRecibido < total) {
             throw new IllegalArgumentException(
                 String.format("El monto recibido ($%.2f) es menor al total a pagar ($%.2f).", montoRecibido, total));
         }
 
-        double cambio = "Efectivo".equalsIgnoreCase(metodo) ? redondear2(Math.max(0.0, montoRecibido - total)) : 0.0;
+        double cambio = esPagoEnEfectivo(metodo) ? redondear2(Math.max(0.0, montoRecibido - total)) : 0.0;
         String folio = repo.siguienteFolioVenta();
 
         List<ItemVenta> copiaItems = new ArrayList<>(carrito);
@@ -196,6 +277,14 @@ public class ServicioVentas {
         return venta;
     }
 
+    // Agrega un servicio rapido del catalogo sin descontar stock fisico
+    public synchronized String agregarServicioRapido(ServicioRapido servicio, int cantidad) {
+        if (servicio == null) {
+            throw new IllegalArgumentException("Seleccione un servicio válido.");
+        }
+        return agregarServicioRapido(servicio.getCodigo(), servicio.getDescripcion(), servicio.getPrecio(), cantidad);
+    }
+
     // Agrega un servicio rapido de papeleria (copias, impresiones, engargolado, enmicado) sin descontar stock fisico
     public synchronized String agregarServicioRapido(String codigo, String descripcion, double precioUnitario, int cantidad) {
         int cant = Math.max(1, cantidad);
@@ -208,6 +297,17 @@ public class ServicioVentas {
         carrito.add(new ItemVenta(carrito.size() + 1, codigo, descripcion, precioUnitario, cant, 0.0));
         renumerarCarrito();
         return "Servicio agregado: " + descripcion + " (x" + cant + ")";
+    }
+
+    public String obtenerTicketVenta(Venta venta) {
+        return ultimoTicketGenerado != null ? ultimoTicketGenerado : generarTextoTicket(venta);
+    }
+
+    public void guardarDocumentoTexto(File destino, String contenido) throws IOException {
+        if (destino == null) {
+            throw new IllegalArgumentException("Seleccione un archivo de destino válido.");
+        }
+        Files.writeString(destino.toPath(), contenido != null ? contenido : "", StandardCharsets.UTF_8);
     }
 
     // Arma el ticket en texto plano

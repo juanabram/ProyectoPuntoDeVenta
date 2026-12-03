@@ -1,5 +1,9 @@
 package application.modelo.servicio;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +17,14 @@ import javafx.collections.ObservableList;
 
 // Logica de devoluciones, control anti-duplicados, calculo con descuento+IVA y comprobantes
 public class ServicioDevoluciones {
+
+    public static final List<String> MOTIVOS_DEVOLUCION = List.of(
+        "Artículo defectuoso / tinta seca",
+        "Tipo de rayado o medida incorrecta",
+        "Empaque roto / dañado",
+        "Cambio de artículo",
+        "Cobro incorrecto"
+    );
 
     private final RepositorioDatos repo;
     private final ObservableList<ItemDevolucion> itemsDevolucion = FXCollections.observableArrayList();
@@ -97,6 +109,28 @@ public class ServicioDevoluciones {
             total += item.getSubtotalReembolso();
         }
         return redondear2(total);
+    }
+
+    public void actualizarCantidadDevolver(ItemDevolucion item, int cantidad) throws IllegalArgumentException {
+        if (item == null) {
+            throw new IllegalArgumentException("Seleccione un artículo válido.");
+        }
+        int disponible = item.getCantDisponible();
+        if (disponible <= 0) {
+            throw new IllegalArgumentException(
+                "Todas las unidades compradas de '" + item.getDescripcion() + "' ya fueron devueltas.");
+        }
+        if (cantidad < 0 || cantidad > disponible) {
+            throw new IllegalArgumentException("La cantidad a devolver debe estar entre 0 y " + disponible + ".");
+        }
+        item.setCantDevolver(cantidad);
+    }
+
+    public void guardarComprobanteTexto(File destino, String contenido) throws IOException {
+        if (destino == null) {
+            throw new IllegalArgumentException("Seleccione un archivo de destino válido.");
+        }
+        Files.writeString(destino.toPath(), contenido != null ? contenido : "", StandardCharsets.UTF_8);
     }
 
     public Devolucion procesarDevolucion(String folioVenta, String motivo, boolean reintegrarStock) throws IllegalArgumentException {

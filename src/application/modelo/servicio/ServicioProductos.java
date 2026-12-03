@@ -5,11 +5,15 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.imageio.ImageIO;
 
@@ -20,19 +24,33 @@ import application.modelo.datos.RepositorioDatos;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
-import javafx.collections.transformation.SortedList;
-import javafx.scene.control.TableView;
+import javafx.scene.image.Image;
 
-// Administracion optimizada del catalogo (FilteredList/SortedList sin copias y redimension de imagenes)
+// Administracion del catalogo, categorias, redimensionamiento y cache de imagenes
 public class ServicioProductos {
+
+    public static final String OPCION_TODAS_CATEGORIAS = "Todas las categorías";
+    public static final String OPCION_TODAS_SUBCATEGORIAS = "Todas";
+    public static final String SUBCATEGORIA_DEFECTO = "General";
+    public static final String IMAGEN_DEFECTO = "default.png";
 
     private static final List<String> EXTENSIONES_IMAGEN = Arrays.asList(".png", ".jpg", ".jpeg", ".webp");
     private static final int MAX_DIMENSION_IMAGEN = 400;
     private static final long MAX_BYTES_COPIA_DIRECTA = 80L * 1024L;
+    private static final int MAX_CACHE_IMAGENES = 64;
 
     private final RepositorioDatos repo;
     private final ObservableList<Producto> listaProductosBase = FXCollections.observableArrayList();
     private final FilteredList<Producto> listaProductosFiltrados = new FilteredList<>(listaProductosBase, p -> true);
+
+    // Cache LRU de imagenes de productos para evitar lecturas repetidas en disco
+    private final Map<String, Image> cacheImagenes = new LinkedHashMap<>(MAX_CACHE_IMAGENES, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Image> eldest) {
+            return size() > MAX_CACHE_IMAGENES;
+        }
+    };
 
     public ServicioProductos() {
         this(RepositorioDatos.getInstancia());
@@ -45,13 +63,6 @@ public class ServicioProductos {
 
     public ObservableList<Producto> getListaProductos() {
         return listaProductosFiltrados;
-    }
-
-    // Vincula FilteredList + SortedList a la TableView para filtrado sin copias y ordenamiento activo
-    public void vincularTabla(TableView<Producto> tabla) {
-        SortedList<Producto> listaOrdenada = new SortedList<>(listaProductosFiltrados);
-        listaOrdenada.comparatorProperty().bind(tabla.comparatorProperty());
-        tabla.setItems(listaOrdenada);
     }
 
     public void recargarProductos() {
@@ -94,8 +105,50 @@ public class ServicioProductos {
         return repo.obtenerSubcategorias(categoria);
     }
 
+    public List<String> obtenerCategoriasConTodas() {
+        List<String> opciones = new ArrayList<>();
+        opciones.add(OPCION_TODAS_CATEGORIAS);
+        opciones.addAll(obtenerNombresCategorias());
+        return opciones;
+    }
+
+    public List<String> obtenerSubcategoriasConTodas(String categoria) {
+        List<String> opciones = new ArrayList<>();
+        opciones.add(OPCION_TODAS_SUBCATEGORIAS);
+        opciones.addAll(obtenerSubcategorias(categoria));
+        return opciones;
+    }
+
+    public String obtenerSubcategoriaInicial(String categoria) {
+        List<String> subcategorias = obtenerSubcategorias(categoria);
+        return subcategorias.isEmpty() ? SUBCATEGORIA_DEFECTO : subcategorias.get(0);
+    }
+
     public Producto buscarPorCodigo(String codigo) {
         return repo.buscarProductoPorCodigo(codigo);
+    }
+
+    public Producto registrarProductoConImagen(String codigo, String nombre, String categoria, String subcategoria,
+                                               double precio, int stock, int stockMinimo, File archivoImagen)
+            throws IllegalArgumentException, IOException {
+        registrarProducto(codigo, nombre, categoria, subcategoria, precio, stock, stockMinimo, IMAGEN_DEFECTO);
+        Producto creado = buscarPorCodigo(codigo);
+        if (creado != null && archivoImagen != null) {
+            asignarImagenProducto(creado, archivoImagen);
+        }
+        return creado;
+    }
+
+    public void modificarProductoConImagen(Producto producto, String nuevoNombre, String nuevaCategoria,
+                                           String nuevaSubcategoria, double nuevoPrecio, int nuevoStock,
+                                           int nuevoStockMinimo, String nuevoEstado, File archivoImagen)
+            throws IllegalArgumentException, IOException {
+        if (producto == null) return;
+        modificarProducto(producto, nuevoNombre, nuevaCategoria, nuevaSubcategoria,
+            nuevoPrecio, nuevoStock, nuevoStockMinimo, nuevoEstado, producto.getImagen());
+        if (archivoImagen != null) {
+            asignarImagenProducto(producto, archivoImagen);
+        }
     }
 
     public void registrarProducto(String codigo, String nombre, String categoria, String subcategoria,
@@ -221,7 +274,11 @@ public class ServicioProductos {
     }
 
     public void crearCategoria(String nombre, String descripcion) {
-        repo.insertarCategoria(nombre, descripcion);
+        String nom = nombre != null ? nombre.trim() : "";
+        String desc = (descripcion != null && !descripcion.trim().isEmpty())
+            ? descripcion.trim()
+            : "Categoría de " + nom;
+        repo.insertarCategoria(nom, desc);
     }
 
     public void editarCategoria(int id, String nuevoNombre, String descripcion) {
@@ -277,7 +334,37 @@ public class ServicioProductos {
             throw new IllegalStateException("No se pudo actualizar la ruta de imagen en la base de datos.");
         }
         producto.setImagen(nombreDestino);
+        cacheImagenes.remove(nombreDestino);
         return nombreDestino;
+    }
+
+    // Carga la imagen del producto usando cache LRU y decodificacion en segundo plano
+    public Image cargarImagenProducto(String ruta) {
+        if (ruta == null || ruta.trim().isEmpty()) return null;
+        String clave = ruta.trim();
+        Image enCache = cacheImagenes.get(clave);
+        if (enCache != null && !enCache.isError()) {
+            return enCache;
+        }
+
+        try {
+            String uri = null;
+            File archivo = new File(clave);
+            if (!archivo.exists()) archivo = new File("imagenes", clave);
+            if (archivo.exists() && archivo.isFile()) {
+                uri = archivo.toURI().toString();
+            } else {
+                URL recurso = getClass().getResource("/application/vista/imagenes/" + clave);
+                if (recurso != null) uri = recurso.toExternalForm();
+            }
+            if (uri != null) {
+                Image imagen = new Image(uri, 182, 146, true, true, true);
+                cacheImagenes.put(clave, imagen);
+                return imagen;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private void guardarImagenOptimizada(File origen, File destino, String ext) throws IOException {
